@@ -11,6 +11,8 @@ if [ "$1" != inside ]; then
 fi
 W=$2 H=$3
 exec 3>&1 1>&2
+# never stop without a word: the app shows these lines
+trap 'echo "start.sh ended with code $?"' EXIT
 set -e
 # refuse to mount anything unless mounts stay private to us
 mount --make-rprivate / 2>/dev/null || mount -o rprivate none / || { echo "cannot make mounts private"; exit 1; }
@@ -63,7 +65,7 @@ chown $UIDN:$UIDN $Q/in
 mkfifo -m 600 $Q/fifo
 chown $UIDN:$UIDN $Q/fifo
 # a broker left by a run that was killed
-old=$(cat /data/local/cheipos/broker.pid 2>/dev/null)
+old=$(cat /data/local/cheipos/broker.pid 2>/dev/null || true)
 if [ -n "$old" ] && grep -q broker.sh /proc/$old/cmdline 2>/dev/null; then kill $old 2>/dev/null || true; fi
 /system/bin/sh "$APP/broker.sh" $ROOT "$APP" </dev/null >/dev/null 2>&1 3>&- &
 broker=$!

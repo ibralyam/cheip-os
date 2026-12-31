@@ -83,9 +83,11 @@ public class MainActivity extends Activity {
             watchPackages();
             proc = new ProcessBuilder("su", "-c", "sh " + q(new File(dir, "start.sh")) + " " + W + " " + h).start();
             input = proc.getOutputStream();
-            drain(proc.getErrorStream());
+            Thread errors = drain(proc.getErrorStream());
             read(new DataInputStream(new BufferedInputStream(proc.getInputStream(), 1 << 20)), h);
-            status("Cheip OS stopped:\n" + lastLog);
+            int code = proc.waitFor();
+            errors.join(2000);
+            status("Cheip OS stopped (code " + code + "):\n" + lastLog);
         } catch (Exception e) {
             Log.e(TAG, "run", e);
             status(e.getMessage() + "\n" + lastLog);
@@ -205,10 +207,12 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void drain(InputStream s) {
-        new Thread(() -> {
+    private Thread drain(InputStream s) {
+        Thread t = new Thread(() -> {
             try { collect(s); } catch (IOException ignored) { }
-        }).start();
+        });
+        t.start();
+        return t;
     }
 
     private void copy(String asset, File to) throws IOException {
