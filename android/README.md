@@ -63,7 +63,7 @@ This version does not yet support:
 This app runs scripts as root. Review `android/scripts/` before using it.
 
 - The Cheip OS shell runs as a regular user (UID 7777), not root.
-- `/sys` is mounted read-only.
+- The shell runs as an unprivileged user with `no_new_privs`, so it cannot write to `/sys`.
 - `/dev` inside the chroot does not expose input, audio, GPU, or storage devices.
 - Mounts are created in a private namespace so they are not visible to the Android system.
 
