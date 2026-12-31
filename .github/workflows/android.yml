@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     paths: ['android/**', 'shell/**', '.github/workflows/android.yml']
+permissions:
+  contents: write
 jobs:
   rootfs:
     runs-on: ubuntu-24.04-arm
@@ -31,6 +33,21 @@ jobs:
         with: { gradle-version: '8.9' }
       - run: gradle -p android :app:assembleDebug
       - uses: actions/upload-artifact@v4
+        continue-on-error: true   # artifact quota can be full; the releases below do not need it
         with:
           name: cheipos-android-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 1
+      - name: Publish android-vX.Y.0 and android-latest releases
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip release]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # own prefix: the upstream release workflow reacts to v* tags and 0.x.y releases
+          last=$( { gh api "repos/$GITHUB_REPOSITORY/tags?per_page=100" --paginate --jq '.[].name'; gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name'; } | grep -E '^android-v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          IFS=. read -r a b _ <<< "${last:-android-v0.0.0}"; a=${a#android-v}
+          tag="android-v$a.$((b+1)).0"
+          cp android/app/build/outputs/apk/debug/app-debug.apk CheipOS-Android-debug.apk
+          gh release create "$tag" CheipOS-Android-debug.apk --target "$GITHUB_SHA" --title "Cheip OS for Android $tag" --generate-notes --latest=false
+          gh release delete android-latest --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create android-latest CheipOS-Android-debug.apk --target "$GITHUB_SHA" --title "Cheip OS for Android (latest)" --notes "Same build as $tag." --latest=false
