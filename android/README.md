@@ -90,3 +90,15 @@ Include these logs, device model, Android version, and root method when reportin
 ## License and credits
 
 Cheip OS is developed by [Cheip Studio](https://github.com/cheipstudio-cmyk) and licensed under GPL-3.0-or-later. This project is an unofficial derivative and uses the same license.
+## Android and Linux apps
+
+`broker.sh` (root) answers the shell's `doas` and `waydroid` calls with a fixed list of actions. No Waydroid is needed.
+
+| Action | How |
+|---|---|
+| Store: Android app | `pm install`; opens full screen on Android |
+| Home icons | your own Android apps are listed with name and icon |
+| Uninstall | user apps only, never this app or a root manager |
+| Store: Linux app | `apk` in the chroot, curated list only |
+
+Not tested on a device yet. Android apps are installed on the phone itself, not in a sandbox. Any program inside Cheip OS can ask the broker to install an APK. Linux apps are lost when an app update replaces the system.

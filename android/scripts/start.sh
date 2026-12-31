@@ -1,9 +1,11 @@
 #!/system/bin/sh
 # Root. $1 = width, $2 = height. stdin/stdout belong to the shell's protocol.
+# broker.sh and guest.sh sit next to this script.
 # Everything is mounted in a private mount namespace: it goes away with the
 # processes, and nothing shows up in Android.
 ROOT=/data/local/cheipos/rootfs
 UIDN=7777
+APP=${0%/*}
 if [ "$1" != inside ]; then
 	exec unshare -m /system/bin/sh "$0" inside "$1" "$2"
 fi
@@ -45,10 +47,36 @@ dns=$(getprop net.dns1)
 printf 'nameserver %s\n' "${dns:-1.1.1.1}" > $ROOT/etc/resolv.conf
 tz=$(getprop persist.sys.timezone)
 
+# Android and Linux apps: the shell asks for `doas` and `waydroid`, guest.sh
+# passes that on to broker.sh
+mkdir -p $ROOT/usr/local/bin $ROOT/var/lib/waydroid/images
+cp "$APP/guest.sh" $ROOT/usr/local/bin/cheip-guest
+chmod 755 $ROOT/usr/local/bin/cheip-guest
+ln -sf cheip-guest $ROOT/usr/local/bin/waydroid
+ln -sf cheip-guest $ROOT/usr/local/bin/doas
+# what the shell checks before it offers Android apps
+touch $ROOT/var/lib/waydroid/waydroid.cfg $ROOT/var/lib/waydroid/images/system.img
+Q=$ROOT/run/cheip-broker
+mkdir -m 755 $Q
+mkdir -m 700 $Q/in
+chown $UIDN:$UIDN $Q/in
+mkfifo -m 600 $Q/fifo
+chown $UIDN:$UIDN $Q/fifo
+# a broker left by a run that was killed
+old=$(cat /data/local/cheipos/broker.pid 2>/dev/null)
+if [ -n "$old" ] && grep -q broker.sh /proc/$old/cmdline 2>/dev/null; then kill $old 2>/dev/null || true; fi
+/system/bin/sh "$APP/broker.sh" $ROOT "$APP" </dev/null >/dev/null 2>&1 3>&- &
+broker=$!
+echo $broker > /data/local/cheipos/broker.pid
+
 # 3003 = Android's "inet" group: without it no sockets
-exec chroot $ROOT /usr/bin/env -i \
-	PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/home/cheip USER=cheip LANG=C.UTF-8 \
+set +e
+chroot $ROOT /usr/bin/env -i \
+	PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/home/cheip USER=cheip LANG=C.UTF-8 \
 	TZ="${tz:-UTC}" XDG_RUNTIME_DIR=/run/user/$UIDN \
 	CHEIP_ANDROID_SIZE=${W}x${H} SLINT_SCALE_FACTOR=2 CHEIP_RENDERER=software \
 	setpriv --reuid=$UIDN --regid=$UIDN --groups=3003 --no-new-privs \
 	dbus-run-session -- /usr/bin/cheip-android 1>&3 3>&-
+rc=$?
+kill $broker 2>/dev/null
+exit $rc
