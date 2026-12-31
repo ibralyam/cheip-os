@@ -181,10 +181,16 @@ public class MainActivity extends Activity {
             }
             paint.setColor(Color.WHITE);
             paint.setTextSize(36);
-            float y = 120;
+            float y = 120, width = getWidth() - 64;
             for (String l : text.split("\n")) {
-                c.drawText(l, 32, y, paint);
-                y += 44;
+                // wrap long lines so that errors can be read in full
+                do {
+                    int n = paint.breakText(l, true, width, null);
+                    if (n <= 0) n = l.length();
+                    c.drawText(l, 0, n, 32, y, paint);
+                    l = l.substring(n);
+                    y += 44;
+                } while (!l.isEmpty());
             }
         }
 
