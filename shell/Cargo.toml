@@ -21,6 +21,11 @@ path = "src/bin/screens.rs"
 required-features = ["screens"]
 
 [[bin]]
+name = "cheip-android"
+path = "src/bin/android.rs"
+required-features = ["android-bridge"]
+
+[[bin]]
 name = "wltest"
 required-features = ["native"]
 
@@ -30,6 +35,9 @@ required-features = ["native"]
 
 [features]
 default = ["desktop"]
+# Cheip OS inside an Android app (root, chroot): no display of its own,
+# frames go out on stdout and touches come in on stdin
+android-bridge = ["native", "dep:i-slint-core", "slint/renderer-software", "slint/software-renderer-path", "slint/software-renderer-systemfonts"]
 # Sviluppo su PC: finestra 360x640
 desktop = ["native", "slint/backend-winit", "slint/renderer-femtovg", "slint/renderer-software", "slint/software-renderer-path"]
 # Telefono: DRM/KMS diretto, niente compositor. GLES con freedreno, software su simpledrm
