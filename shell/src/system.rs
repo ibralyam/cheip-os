@@ -865,11 +865,20 @@ fn android_ime_once() {
     });
 }
 
+/// Cheip OS running as an app on an Android phone: Android is the host, always
+/// up, and there is no Waydroid process to look for
+fn android_host() -> bool {
+    std::env::var_os("CHEIP_ANDROID_HOST").is_some()
+}
+
 /// Android has finished booting. Its processes are visible in our /proc:
 /// system_server plus the System UI or the launcher means the boot is done.
 /// No root, no Python, cheap enough to ask every few seconds. If the
 /// container hides them, the helper asks Android itself
 pub fn android_booted() -> bool {
+    if android_host() {
+        return true;
+    }
     let mut server = false;
     let mut ui = false;
     if let Ok(rd) = fs::read_dir("/proc") {
@@ -1134,6 +1143,9 @@ pub fn waydroid_installed() -> bool {
 /// program and every call took a whole core for a second (lag spikes every
 /// 30 s). The container shows up as an lxc process or cgroup instead
 pub fn waydroid_running() -> bool {
+    if android_host() {
+        return true;
+    }
     if Path::new("/sys/fs/cgroup/lxc.payload.waydroid").exists() || Path::new("/sys/fs/cgroup/lxc/waydroid").exists() {
         return true;
     }

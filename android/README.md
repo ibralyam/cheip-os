@@ -42,21 +42,16 @@ CI-built APKs are signed with a debug key that can differ between builds. If an 
 
 | Component | Status |
 |---|---|
-| `cheip-android` binary (PC x86_64) | Tested: setup wizard, unlock, home screen, Settings, Detox, back button |
-| APK build and CI workflow | Untested |
-| Alpine ARM64 rootfs | Untested |
-| `install.sh` and `start.sh` on device | Untested |
-| Linux apps and performance | Untested |
+| APK build in CI | Passed for earlier versions |
+| Boot on a rooted phone | Works |
+| Store installs, in-window apps, separate profile, sound | Not tested on device |
+| `broker.sh` with stand-in `pm`/`am` (PC) | Tested |
 
 ## Limitations
 
-This version does not yet support:
-
-- audio, camera, and telephony;
-- Wi-Fi and Bluetooth settings;
-- GPU acceleration;
-- pinch gestures;
-- app installation via Store.
+- Camera, motion sensors, torch, Bluetooth, Wi-Fi, location and telephony are not connected yet.
+- No microphone or GPU acceleration.
+- The phone keyboard may not appear over in-window apps.
 
 ## Security
 
@@ -96,9 +91,13 @@ Cheip OS is developed by [Cheip Studio](https://github.com/cheipstudio-cmyk) and
 
 | Action | How |
 |---|---|
-| Store: Android app | `pm install`; opens full screen on Android |
-| Home icons | your own Android apps are listed with name and icon |
-| Uninstall | user apps only, never this app or a root manager |
+| Separate space | an Android managed profile named `CheipOS`; the main user if the phone refuses |
+| Store: Android app | `pm install` into that profile |
+| Open an Android app | inside the Cheip OS window, on a virtual display |
+| Home icons | apps of the `CheipOS` profile only |
 | Store: Linux app | `apk` in the chroot, curated list only |
+| Sound from Cheip OS and Linux apps | PulseAudio pipe, played by the app |
 
-Not tested on a device yet. Android apps are installed on the phone itself, not in a sandbox. Any program inside Cheip OS can ask the broker to install an APK. Linux apps are lost when an app update replaces the system.
+Apps of the profile also appear in the phone launcher with a work badge. Any program inside Cheip OS can ask the broker to install an APK. Linux apps are lost when an app update replaces the system.
+
+If something fails, send `Download/cheipos.log`.

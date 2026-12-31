@@ -2,30 +2,27 @@ package org.cheipos.android;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.graphics.drawable.Drawable;
-import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -39,13 +36,25 @@ public class MainActivity extends Activity {
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private volatile String lastLog = "";
     private final ExecutorService lister = Executors.newSingleThreadExecutor();
-    private volatile BroadcastReceiver packages;
+    private static final String OPEN = "org.cheipos.android.OPEN";
+    private static final String SYNC = "org.cheipos.android.SYNC";
+    private BroadcastReceiver receiver;
+    private AppStage stage;
+    private AppList apps;
+    private final Speaker speaker = new Speaker();
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         screen = new Screen(this);
-        setContentView(screen);
+        apps = new AppList(this);
+        stage = new AppStage(this, this::leaveStage);
+        stage.setVisibility(View.GONE);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(screen);
+        root.addView(stage);
+        setContentView(root);
+        listen();
         getWindow().getInsetsController().hide(WindowInsets.Type.statusBars());
         // the size is known only after the first layout
         screen.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
@@ -66,7 +75,7 @@ public class MainActivity extends Activity {
                 return;
             }
             File dir = getFilesDir();
-            for (String n : new String[] {"install.sh", "start.sh", "broker.sh", "guest.sh", "version"}) copy(n, new File(dir, n));
+            for (String n : new String[] {"install.sh", "start.sh", "broker.sh", "guest.sh", "session.sh", "version"}) copy(n, new File(dir, n));
             // the big rootfs is unpacked only when the version changed
             if (su("cmp -s " + q(new File(dir, "version")) + " /data/local/cheipos/version") != 0) {
                 status("Installing (takes minutes)…");
@@ -79,8 +88,8 @@ public class MainActivity extends Activity {
                 }
             }
             status("Starting…");
-            listApps();
-            watchPackages();
+            // a profile from an earlier run; broker.sh asks again once it is up
+            apps.write();
             proc = new ProcessBuilder("su", "-c", "sh " + q(new File(dir, "start.sh")) + " " + W + " " + h).start();
             input = proc.getOutputStream();
             Thread errors = drain(proc.getErrorStream());
@@ -94,66 +103,46 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** The user's Android apps (name and icon) for the shell's home. */
-    private synchronized void listApps() {
-        PackageManager pm = getPackageManager();
-        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        File icons = new File(getFilesDir(), "icons");
-        icons.mkdirs();
-        StringBuilder list = new StringBuilder();
-        Set<String> seen = new HashSet<>();
-        for (ResolveInfo r : pm.queryIntentActivities(main, 0)) {
-            String p = r.activityInfo.packageName;
-            boolean system = (r.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-            if (system || p.equals(getPackageName()) || !seen.add(p)) continue;
-            String label = r.loadLabel(pm).toString().replaceAll("[\\t\\r\\n]", " ");
-            list.append(p).append('\t').append(label).append('\n');
-            Bitmap icon = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
-            Drawable d = r.loadIcon(pm);
-            d.setBounds(0, 0, 192, 192);
-            d.draw(new Canvas(icon));
-            try (OutputStream out = new FileOutputStream(new File(icons, p + ".png"))) {
-                icon.compress(Bitmap.CompressFormat.PNG, 100, out);
-            } catch (IOException e) {
-                Log.w(TAG, "icon " + p, e);
-            }
-        }
-        try {
-            write(new File(getFilesDir(), "apps.tsv"), list.toString());
-            // written last: broker.sh reads the list when this changes
-            write(new File(getFilesDir(), "apps.stamp"), Long.toString(System.nanoTime()));
-        } catch (IOException e) {
-            Log.w(TAG, "apps", e);
-        }
-    }
-
-    private static void write(File f, String s) throws IOException {
-        try (OutputStream out = new FileOutputStream(f)) {
-            out.write(s.getBytes(StandardCharsets.UTF_8));
-        }
-    }
-
-    private void watchPackages() {
-        if (packages != null) return;
-        packages = new BroadcastReceiver() {
+    /** broker.sh asks: show an app of the cage, or list the apps again. */
+    private void listen() {
+        receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
-                lister.execute(MainActivity.this::listApps);
+                String pkg = i.getStringExtra("pkg");
+                if (OPEN.equals(i.getAction()) && pkg != null) {
+                    ComponentName a = apps.activity(pkg);
+                    if (a != null) stage.open(apps.cage(), a.flattenToString());
+                } else if (SYNC.equals(i.getAction())) {
+                    lister.execute(apps::write);
+                }
             }
         };
-        IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
-        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
-        f.addDataScheme("package");
-        registerReceiver(packages, f);
+        IntentFilter f = new IntentFilter(OPEN);
+        f.addAction(SYNC);
+        // only a sender with DUMP (root, shell, the system) is heard
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(receiver, f, "android.permission.DUMP", null, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(receiver, f, "android.permission.DUMP", null);
+        }
+    }
+
+    private void leaveStage() {
+        stage.setVisibility(View.GONE);
+        send("k home");
     }
 
     private void read(DataInputStream in, int h) throws IOException {
         byte[] frame = new byte[W * h * 4];
         byte[] head = new byte[16];
         Bitmap bmp = Bitmap.createBitmap(W, h, Bitmap.Config.ARGB_8888);
+        boolean first = true;
         while (true) {
             int tag = in.read();
             if (tag < 0) return;
             if (tag != 'F') throw new IOException("bad frame tag " + tag);
+            // the sound pipe exists once the shell is up
+            if (first) speaker.start();
+            first = false;
             in.readFully(head);
             ByteBuffer hb = ByteBuffer.wrap(head).order(java.nio.ByteOrder.LITTLE_ENDIAN);
             int x = hb.getInt(), y = hb.getInt(), rw = hb.getInt(), rh = hb.getInt();
@@ -180,13 +169,18 @@ public class MainActivity extends Activity {
         });
     }
 
-    @Override public void onBackPressed() { send("k back"); }
+    @Override public void onBackPressed() {
+        if (stage.getVisibility() == View.VISIBLE) stage.back();
+        else send("k back");
+    }
 
     @Override protected void onDestroy() {
         send("q");
         writer.shutdown();
-        if (packages != null) unregisterReceiver(packages);
+        unregisterReceiver(receiver);
         lister.shutdown();
+        speaker.stop();
+        stage.release();
         super.onDestroy();
     }
 

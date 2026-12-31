@@ -12,7 +12,8 @@ R=/tmp/rootfs
 mkdir -p $R/etc/apk
 cp -a /etc/apk/keys /etc/apk/repositories $R/etc/apk/
 apk add --root $R --initdb --no-cache alpine-baselayout busybox apk-tools ca-certificates tzdata \
-	libgcc libxkbcommon xkeyboard-config fontconfig font-dejavu gstreamer gst-plugins-base gst-plugins-good dbus setpriv
+	libgcc libxkbcommon xkeyboard-config fontconfig font-dejavu gstreamer gst-plugins-base gst-plugins-good dbus setpriv \
+	pulseaudio pulseaudio-utils alsa-plugins-pulse
 install -Dm755 /tmp/target/release/cheip-android $R/usr/bin/cheip-android
 echo 'cheip:x:7777:7777:cheip:/home/cheip:/bin/sh' >> $R/etc/passwd
 echo 'cheip:x:7777:' >> $R/etc/group

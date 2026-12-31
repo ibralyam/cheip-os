@@ -8,6 +8,8 @@ APP=$2
 Q=/run/cheip-broker
 H=/home/cheip
 APPS=$H/.local/share/applications
+STATE=${ROOT%/rootfs}
+LOG=$STATE/broker.log
 ICONS=$H/.local/share/waydroid/data/icons
 
 g() { chroot "$ROOT" /bin/setpriv --reuid=7777 --regid=7777 --clear-groups /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
@@ -15,7 +17,34 @@ in_root() { chroot "$ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "$
 
 # Android package names only
 pkg_ok() { case "$1" in ''|-*|*[!A-Za-z0-9._]*) return 1 ;; esac; }
-third_party() { pm list packages -3 2>/dev/null | grep -qx "package:$1"; }
+third_party() { pm list packages --user $U -3 2>/dev/null | grep -qx "package:$1"; }
+
+log() {
+	echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG"
+	# where the user can find it and send it
+	cp "$LOG" /sdcard/Download/cheipos.log 2>/dev/null
+}
+tell() {
+	a=$1
+	shift
+	am broadcast -a "org.cheipos.android.$a" -p org.cheipos.android "$@" >/dev/null 2>&1
+}
+
+# The cage: an Android profile of its own. Its apps have their own data,
+# apart from the phone's. Falls back to the main user (0) if the phone refuses.
+cage() {
+	u=$(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9]*\):CheipOS:.*/\1/p' | head -n 1)
+	if [ -z "$u" ]; then
+		o=$(pm create-user --profileOf 0 --managed CheipOS 2>&1)
+		u=$(echo "$o" | sed -n 's/^Success: created user id \([0-9]*\).*/\1/p')
+		[ -z "$u" ] && log "no separate profile: $o"
+	fi
+	if [ -n "$u" ]; then
+		am start-user -w "$u" >/dev/null 2>&1
+		settings put --user "$u" secure user_setup_complete 1 >/dev/null 2>&1
+	fi
+	echo "${u:-0}"
+}
 # never removed from here: this app and the root managers
 protected() {
 	case "$1" in org.cheipos.android|me.weishu.kernelsu*|com.rifsxd.ksunext|com.topjohnwu.magisk|me.bmax.apatch) return 0 ;; esac
@@ -42,19 +71,26 @@ sync_apps() {
 }
 
 launch() {
-	# the shell asks again every 12 s while it waits for a window that will not
-	# come (the app is on Android's own screen): open it once
+	# the shell asks again every 12 s while it waits for its own window:
+	# open the app once
 	now=$(date +%s)
 	last=$(cat "$ROOT$Q/last-$1" 2>/dev/null || echo 0)
 	echo "$now" > "$ROOT$Q/last-$1"
 	[ $((now - last)) -lt 16 ] && return 0
-	c=$(cmd package resolve-activity --brief -c android.intent.category.LAUNCHER -a android.intent.action.MAIN "$1" 2>/dev/null | tail -n 1)
-	case "$c" in */*) am start -n "$c" >/dev/null 2>&1 ;; *) return 1 ;; esac
+	pm path --user $U "$1" >/dev/null 2>&1 || return 1
+	# the app draws it inside its own window
+	tell OPEN --es pkg "$1"
 }
 
 install_apk() {
-	size=$(g stat -L -c %s "$1") || return 1
-	g cat "$1" | pm install -r -S "$size" 2>&1 | grep -q Success
+	# through a real file: the package manager reads it like an adb install
+	f=/data/local/tmp/cheipos-$$-$(date +%s).apk
+	g cat "$1" > "$f" 2>/dev/null || { log "install: cannot read $1"; rm -f "$f"; return 1; }
+	chmod 644 "$f"
+	o=$(pm install -r -d --user $U "$f" 2>&1)
+	rm -f "$f"
+	log "install $1: $o"
+	case "$o" in *Success*) tell SYNC ;; *) return 1 ;; esac
 }
 
 linux() {
@@ -70,10 +106,14 @@ linux() {
 				P=/run/cheip-linux-$1
 				for try in 1 2 3; do
 					apk add --progress-fd 3 "$@" 3>$P.progress >>$P.log 2>&1 && exit 0
+					cat $P.log >&2
 					apk update >>$P.log 2>&1
 					sleep 5
 				done
-				exit 1' sh "$2" $X
+				exit 1' sh "$2" $X 2>"$STATE/apk.err"
+			r=$?
+			[ $r = 0 ] || log "apk add $2: $(tail -n 15 "$STATE/apk.err")"
+			return $r
 			;;
 		del) in_root apk del "$2" >/dev/null 2>&1 ;;
 		*) return 2 ;;
@@ -85,10 +125,10 @@ linux() {
 android() {
 	case "$1" in
 		start|stop|setup|booted|unfreeze|freeze|slim|ime|du|force-stop) return 0 ;;
-		pkgs) pm list packages --show-versioncode -3 2>/dev/null ;;
-		has) pkg_ok "$2" && pm path "$2" >/dev/null 2>&1 ;;
-		uninstall) pkg_ok "$2" && third_party "$2" && ! protected "$2" && pm uninstall "$2" 2>&1 | grep -q Success ;;
-		share) pkg_ok "$2" && [ -n "$3" ] && am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$3" -p "$2" >/dev/null 2>&1 ;;
+		pkgs) pm list packages --user $U --show-versioncode -3 2>/dev/null ;;
+		has) pkg_ok "$2" && pm path --user $U "$2" >/dev/null 2>&1 ;;
+		uninstall) pkg_ok "$2" && third_party "$2" && ! protected "$2" && pm uninstall --user $U "$2" 2>&1 | grep -q Success && tell SYNC ;;
+		share) pkg_ok "$2" && [ -n "$3" ] && am start --user $U -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$3" -p "$2" >/dev/null 2>&1 ;;
 		*) return 1 ;;
 	esac
 }
@@ -128,7 +168,13 @@ handle() {
 	g sh -c 'echo "$1" 1<>"$2"' sh "$rc" "$d/done"
 }
 
+log "broker starting"
+U=$(cage)
+echo "$U" > "$APP/cage"
+chmod 644 "$APP/cage"
+log "cage: Android user $U"
 sync_apps
+tell SYNC
 seen=
 ( while kill -0 $$ 2>/dev/null; do
 	s=$(cat "$APP/apps.stamp" 2>/dev/null)
