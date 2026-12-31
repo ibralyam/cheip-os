@@ -1,0 +1,36 @@
+name: android-apk
+on:
+  workflow_dispatch:
+  push:
+    paths: ['android/**', 'shell/**', '.github/workflows/android.yml']
+jobs:
+  rootfs:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: More swap for the Rust compiler
+        run: sudo fallocate -l 12G /mnt/cheip.swap && sudo chmod 600 /mnt/cheip.swap && sudo mkswap /mnt/cheip.swap && sudo swapon /mnt/cheip.swap
+      - run: docker run --rm -e VERSION="${{ github.run_number }}-${{ github.sha }}" -v "$PWD:/src" alpine:edge sh /src/android/build-rootfs.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets
+          path: android/app/src/main/assets
+          retention-days: 1
+  apk:
+    needs: rootfs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: assets
+          path: android/app/src/main/assets
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - run: gradle -p android :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cheipos-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
