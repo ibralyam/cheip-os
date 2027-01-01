@@ -62,6 +62,18 @@ Phone report of 2027-01-02 (one rooted phone, KernelSU):
 - No GPU acceleration for the cheipOS shell.
 - The first start downloads the system image (needs internet).
 
+## Tested on a phone (SM-A528B, Android 16, 2027-01-02)
+
+Works: Bluetooth search, browser, apps from the store and from APK files, vibration (not on every tap).
+
+Failing in that test, changed since and not yet retested: only one Wi-Fi network listed, permissions asked at first start, Android apps looking unlike cheipOS.
+
+Not done: camera, microphone, auto-rotate and other sensors. DevCheck (`flar2.devcheck`) crashes repeatedly inside cheipOS.
+
+The package is now `io.github.ibralyam.cheipos`. Uninstall the old `org.cheipos.android` app first.
+
+While cheipOS is open it may turn Location on to search for Wi-Fi and Bluetooth. Leaving it puts Bluetooth and Location back as they were.
+
 ## Security
 
 This app runs scripts as root. Review `android/scripts/` before using it.
@@ -76,7 +88,7 @@ This app runs scripts as root. Review `android/scripts/` before using it.
 Uninstalling leaves `/data/local/cheipos` until cheipOS is installed again; that new install deletes it, together with the apps inside. To delete it now (reboot first):
 
 ```sh
-su -c 'rm -rf /data/local/cheipos; pm uninstall org.cheipos.android.apps'
+su -c 'rm -rf /data/local/cheipos; pm uninstall io.github.ibralyam.cheipos.apps'
 ```
 
 ## Troubleshooting
@@ -94,7 +106,7 @@ Include these logs, device model, Android version, and root method when reportin
 cheipOS is developed by [Cheip Studio](https://github.com/cheipstudio-cmyk) and licensed under GPL-3.0-or-later. This project is an unofficial derivative and uses the same license.
 ## Android and Linux apps
 
-Android apps live inside the **engine**, a second APK (`org.cheipos.android.apps`) that cheipOS installs by itself. It has no launcher icon. Apps from the Store are stored inside it and are not installed on the phone. The engine is [Black's BlackBox](https://github.com/Black00Z/Blacks-BlackBox) (Apache-2.0) at a fixed commit, with its crash log upload removed (`engine/build.sh`).
+Android apps live inside the **engine**, a second APK (`io.github.ibralyam.cheipos.apps`) that cheipOS installs by itself. It has no launcher icon. Apps from the Store are stored inside it and are not installed on the phone. The engine is [Black's BlackBox](https://github.com/Black00Z/Blacks-BlackBox) (Apache-2.0) at a fixed commit, with its crash log upload removed (`engine/build.sh`).
 
 The engine is separate because Android apps inside it share its user id. **Do not grant root to "cheipOS apps"**, or every app inside gets root.
 

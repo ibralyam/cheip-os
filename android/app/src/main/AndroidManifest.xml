@@ -23,6 +23,6 @@
         </activity>
         <!-- Bluetooth devices for broker.sh; only root is answered -->
         <provider android:name=".Bt" android:exported="true"
-            android:authorities="org.cheipos.android.bt" />
+            android:authorities="io.github.ibralyam.cheipos.bt" />
     </application>
 </manifest>

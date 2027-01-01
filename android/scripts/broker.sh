@@ -25,12 +25,12 @@ log() {
 tell() {
 	a=$1
 	shift
-	am broadcast -a "org.cheipos.android.$a" -p org.cheipos.android "$@" >/dev/null 2>&1
+	am broadcast -a "org.cheipos.android.$a" -p io.github.ibralyam.cheipos "$@" >/dev/null 2>&1
 }
 
 # The engine: an app without root that keeps the Android apps inside itself.
 # They are not installed on the phone.
-ENGINE=org.cheipos.android.apps
+ENGINE=io.github.ibralyam.cheipos.apps
 C=content://$ENGINE.control
 engine() {
 	v=$(cat "$APP/version" 2>/dev/null)
@@ -39,11 +39,12 @@ engine() {
 	cp "$APP/engine.apk" $f && chmod 644 $f || return 1
 	X=
 	[ "$(getprop ro.build.version.sdk)" -ge 34 ] 2>/dev/null && X=--bypass-low-target-sdk-block
-	o=$(pm install -r -g $X $f 2>&1)
+	o=$(pm install -r $X $f 2>&1)
 	rm -f $f
 	log "engine: $o"
 	case "$o" in *Success*) ;; *) return 1 ;; esac
 	appops set $ENGINE MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1
+	appops set $ENGINE REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1
 	echo "$v" > "$STATE/engine.version"
 }
 apps() { content read --uri $C/apps 2>/dev/null; }
@@ -159,7 +160,7 @@ radio() {
 wifi_list() {
 	# the app asks Android itself; `cmd wifi` only if that gives nothing
 	if [ "$1" = yes ]; then
-		list=$(content read --uri content://org.cheipos.android.bt/wifi 2>/dev/null)
+		list=$(content read --uri content://io.github.ibralyam.cheipos.bt/wifi 2>/dev/null)
 		if [ -n "$list" ]; then printf '%s\n' "$list"; return; fi
 	fi
 	now=$(cmd wifi status 2>/dev/null | sed -n 's/.*Wifi is connected to "\(.*\)".*/\1/p' | head -n 1)
@@ -203,7 +204,7 @@ nm() {
 }
 
 # Bluetooth devices: the app has Android's Bluetooth
-bt_app() { content read --uri "content://org.cheipos.android.bt/$1" 2>/dev/null; }
+bt_app() { content read --uri "content://io.github.ibralyam.cheipos.bt/$1" 2>/dev/null; }
 btctl() {
 	t=
 	while :; do
@@ -266,22 +267,22 @@ handle() {
 
 log "broker starting"
 if engine; then sync_apps; else log "engine not installed: no Android apps"; fi
-for p in BLUETOOTH_CONNECT BLUETOOTH_SCAN ACCESS_FINE_LOCATION; do
-	pm grant org.cheipos.android android.permission.$p >/dev/null 2>&1
-done
 # what the phone says about sound, Wi-Fi and Bluetooth, for a bug report
 diag() {
-	sleep 25
+	sleep 90
 	{
 		echo "== $(getprop ro.product.model) Android $(getprop ro.build.version.release)"
 		echo "== sound"; cat "$H/.cache/cheip-sound.log" 2>/dev/null
 		ls $ROOT/usr/lib/gstreamer-1.0 | grep -E 'pulse|alsa|autodetect'
 		echo "== location $(settings get secure location_mode)"
 		echo "== wifi"; cmd wifi status 2>&1 | head -5
+		cmd wifi start-scan 2>&1
+		sleep 8
 		cmd wifi list-scan-results 2>&1 | wc -l
+		echo "app sees $(content read --uri content://io.github.ibralyam.cheipos.bt/wifi 2>/dev/null | wc -l) networks"
 		echo "== bluetooth $(settings get global bluetooth_on)"
 		bt_app scan/6 | wc -l
-		dumpsys package org.cheipos.android | grep -E 'BLUETOOTH|LOCATION' | grep granted
+		dumpsys package io.github.ibralyam.cheipos | grep -E 'BLUETOOTH|LOCATION' | grep granted
 		echo "== broker"; tail -n 30 $STATE/broker.log
 	} > $STATE/diag.log 2>&1
 	cp $STATE/diag.log /sdcard/Download/cheipos-diag.log

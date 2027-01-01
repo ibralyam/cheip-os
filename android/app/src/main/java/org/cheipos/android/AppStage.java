@@ -2,19 +2,23 @@ package org.cheipos.android;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Color;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.util.Log;
 import android.view.*;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 
 /**
  * The inside of the cage: a virtual display drawn in cheipOS's own window.
@@ -23,6 +27,9 @@ import java.util.concurrent.Executors;
 @SuppressLint("ViewConstructor")
 final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
     private static final String TAG = "CheipOS";
+    private static final int BACK = 0, HOME = 1, RECENTS = 2;
+    // height of the shell's status bar in its frame: 28 px at scale 2, plus margin
+    private static final int STATUS_ROWS = 64;
     // public, own content only, touch, close its apps when it goes away
     private static final int FLAGS = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC
             | DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY | 1 << 6 | 1 << 8;
@@ -35,34 +42,76 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
     private String waiting;
     private boolean ready;
 
-    AppStage(Context c, Runnable home) {
+    AppStage(Context c, Runnable home, Supplier<Bitmap> shell) {
         super(c);
         setOrientation(VERTICAL);
         setBackgroundColor(Color.BLACK);
+        float dp = getResources().getDisplayMetrics().density;
+        // the shell's own status bar: the top of its last frame
+        View status = new View(c) {
+            private final Rect from = new Rect(), to = new Rect();
+
+            @Override protected void onDraw(Canvas canvas) {
+                Bitmap b = shell.get();
+                if (b == null) return;
+                from.set(0, 0, b.getWidth(), STATUS_ROWS);
+                to.set(0, 0, getWidth(), getHeight());
+                canvas.drawBitmap(b, from, to, null);
+            }
+
+            @Override protected void onMeasure(int w, int h) {
+                int width = MeasureSpec.getSize(w);
+                setMeasuredDimension(width, width * STATUS_ROWS / 720);
+            }
+        };
+        addView(status);
         surface = new SurfaceView(c);
         surface.getHolder().addCallback(this);
         surface.setOnTouchListener((v, e) -> { touch(e); return true; });
         addView(surface, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
         LinearLayout bar = new LinearLayout(c);
-        bar.addView(button("‹  Back", this::back), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
-        bar.addView(button("cheipOS", home), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
-        addView(bar, new LayoutParams(LayoutParams.MATCH_PARENT, Math.round(48 * getResources().getDisplayMetrics().density)));
+        bar.setBackgroundColor(0xFF141414);
+        bar.addView(button(c, BACK, this::back), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        bar.addView(button(c, HOME, home), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        bar.addView(button(c, RECENTS, () -> { home.run(); send("k recents"); }),
+                new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        addView(bar, new LayoutParams(LayoutParams.MATCH_PARENT, Math.round(48 * dp)));
     }
 
-    private TextView button(String text, Runnable action) {
-        TextView t = new TextView(getContext());
-        t.setText(text);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(16);
-        t.setGravity(Gravity.CENTER);
-        t.setOnClickListener(v -> action.run());
-        return t;
+    /** The shell's three navigation icons. */
+    private View button(Context c, int kind, Runnable action) {
+        View v = new View(c) {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override protected void onDraw(Canvas canvas) {
+                float u = getResources().getDisplayMetrics().density;
+                float x = getWidth() / 2f, y = getHeight() / 2f;
+                p.setColor(0xFFE3E3E3);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(2.5f * u);
+                p.setStrokeJoin(Paint.Join.ROUND);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                if (kind == BACK) {
+                    canvas.drawLine(x + 3 * u, y - 6 * u, x - 3 * u, y, p);
+                    canvas.drawLine(x - 3 * u, y, x + 3 * u, y + 6 * u, p);
+                } else if (kind == HOME) {
+                    canvas.drawCircle(x, y, 8 * u, p);
+                } else {
+                    canvas.drawRoundRect(x - 7 * u, y - 3 * u, x + 3 * u, y + 7 * u, 2 * u, 2 * u, p);
+                    p.setAlpha(140);
+                    canvas.drawRoundRect(x - 3 * u, y - 7 * u, x + 7 * u, y + 3 * u, 2 * u, 2 * u, p);
+                }
+            }
+        };
+        v.setOnClickListener(x -> action.run());
+        return v;
     }
 
     /** Shows the stage and opens an app of the engine on its display. */
     void open(String pkg) {
         setVisibility(VISIBLE);
-        waiting = "am start -n org.cheipos.android.apps/.Open --es pkg " + Root.quote(pkg) + " --display ";
+        getChildAt(0).invalidate();
+        waiting = "am start -n io.github.ibralyam.cheipos.apps/org.cheipos.android.apps.Open --es pkg " + Root.quote(pkg) + " --display ";
         if (ready) launch();
     }
 

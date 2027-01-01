@@ -132,6 +132,7 @@ impl Bridge {
                     "power" => Key::Power,
                     "volup" => Key::VolumeUp,
                     "voldown" => Key::VolumeDown,
+                    "recents" => Key::Recents,
                     _ => return true,
                 };
                 controller::on_key(key);

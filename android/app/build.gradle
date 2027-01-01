@@ -3,7 +3,7 @@ android {
     namespace 'org.cheipos.android'
     compileSdk 35
     defaultConfig {
-        applicationId 'org.cheipos.android'
+        applicationId 'io.github.ibralyam.cheipos'
         minSdk 30          // Android 11
         targetSdk 34
         versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')

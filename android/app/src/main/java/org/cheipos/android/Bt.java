@@ -16,6 +16,8 @@ import android.util.Log;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Android's Bluetooth for broker.sh, answered the way bluetoothctl prints:
@@ -54,6 +56,16 @@ public final class Bt extends ContentProvider {
         BluetoothAdapter a = getContext().getSystemService(BluetoothManager.class).getAdapter();
         if (a == null) return "";
         StringBuilder out = new StringBuilder();
+        MainActivity ui = MainActivity.current;
+        if (!cmd.equals("wifi") && android.os.Build.VERSION.SDK_INT >= 31) {
+            if (ui == null || !ui.allowed("android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN",
+                    "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION")) return "";
+        } else if (ui == null || !ui.allowed("android.permission.ACCESS_COARSE_LOCATION",
+                "android.permission.ACCESS_FINE_LOCATION")) {
+            return "";
+        }
+        // scans find nothing with Location off; radios.sh puts it back on leaving
+        if (cmd.equals("wifi") || cmd.equals("scan")) Root.run("cmd location set-location-enabled true");
         switch (cmd) {
             case "paired":
                 for (BluetoothDevice d : a.getBondedDevices()) line(out, d.getAddress(), d.getName());
@@ -119,8 +131,22 @@ public final class Bt extends ContentProvider {
     @SuppressWarnings("deprecation")
     private void wifi(StringBuilder out) throws InterruptedException {
         WifiManager w = getContext().getSystemService(WifiManager.class);
-        w.startScan();
-        Thread.sleep(3000);
+        CountDownLatch done = new CountDownLatch(1);
+        BroadcastReceiver results = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) { done.countDown(); }
+        };
+        IntentFilter f = new IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getContext().registerReceiver(results, f, Context.RECEIVER_EXPORTED);
+        } else {
+            getContext().registerReceiver(results, f);
+        }
+        try {
+            // a full scan of both bands takes longer than a few seconds
+            if (w.startScan()) done.await(10, TimeUnit.SECONDS);
+        } finally {
+            getContext().unregisterReceiver(results);
+        }
         String now = w.getConnectionInfo().getBSSID();
         Map<String, String> best = new LinkedHashMap<>();
         List<ScanResult> all = new ArrayList<>(w.getScanResults());

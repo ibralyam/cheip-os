@@ -2,7 +2,6 @@ package org.cheipos.android;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -13,6 +12,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -21,11 +22,10 @@ import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.os.Build;
-import android.location.LocationManager;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.provider.Settings;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
@@ -37,7 +37,11 @@ import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
@@ -61,14 +65,14 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         screen = new Screen(this);
-        stage = new AppStage(this, this::leaveStage);
+        stage = new AppStage(this, this::leaveStage, () -> screen.bitmap);
         stage.setVisibility(View.GONE);
         FrameLayout root = new FrameLayout(this);
         root.addView(screen);
         root.addView(stage);
         setContentView(root);
+        current = this;
         listen();
-        permissions();
         getWindow().getInsetsController().hide(WindowInsets.Type.statusBars());
         // the size is known only after the first layout
         screen.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
@@ -97,7 +101,8 @@ public class MainActivity extends Activity {
                     return;
                 }
             }
-            for (String n : new String[] {"install.sh", "start.sh", "broker.sh", "guest.sh", "session.sh", "engine.apk", "version"}) copy(n, new File(dir, n));
+            for (String n : new String[] {"install.sh", "start.sh", "broker.sh", "guest.sh", "session.sh", "radios.sh", "engine.apk", "version"}) copy(n, new File(dir, n));
+            radios("enter");
             // the big rootfs is unpacked only when the version changed
             if (su("cmp -s " + q(new File(dir, "version")) + " /data/local/cheipos/version") != 0) {
                 status("Installing (takes minutes)…");
@@ -146,8 +151,11 @@ public class MainActivity extends Activity {
             torch("1".equals(value));
         } else if ("vibrate".equals(what)) {
             try {
-                getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(
-                        Math.max(1, Math.min(2000, Integer.parseInt(value))), VibrationEffect.DEFAULT_AMPLITUDE));
+                int ms = Math.max(1, Math.min(2000, Integer.parseInt(value)));
+                // a few milliseconds are not felt on many motors
+                getSystemService(Vibrator.class).vibrate(ms < 40
+                        ? VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+                        : VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
             } catch (NumberFormatException ignored) { }
         } else if ("brightness".equals(what)) {
             runOnUiThread(() -> {
@@ -176,27 +184,30 @@ public class MainActivity extends Activity {
         @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
     };
 
+    /** Bluetooth and Location go back on leaving, and return on coming back. */
+    private void radios(String what) {
+        File script = new File(getFilesDir(), "radios.sh");
+        if (!script.exists()) return;
+        writer.execute(() -> Root.run("sh " + q(script) + " " + what));
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        radios("enter");
+    }
+
+    @Override protected void onStop() {
+        // a screen that turns off is not leaving: music keeps playing
+        if (getSystemService(PowerManager.class).isInteractive()) radios("leave");
+        super.onStop();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         SensorManager sm = getSystemService(SensorManager.class);
         Sensor s = sm.getDefaultSensor(Sensor.TYPE_LIGHT);
         if (s != null) sm.registerListener(light, s, SensorManager.SENSOR_DELAY_NORMAL);
         screen.invalidate();
-        location();
-    }
-
-    private boolean askedLocation;
-
-    /** With Location off, Android gives no Wi-Fi or Bluetooth scan results. */
-    private void location() {
-        if (askedLocation || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
-        askedLocation = true;
-        if (getSystemService(LocationManager.class).isLocationEnabled()) return;
-        new AlertDialog.Builder(this)
-                .setMessage("Turn on Location so that cheipOS can find Wi-Fi networks and Bluetooth devices.")
-                .setPositiveButton("Settings", (d, w) -> startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
-                .setNegativeButton("Not now", null)
-                .show();
     }
 
     @Override protected void onPause() {
@@ -204,18 +215,17 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
-    /** Ask for what the shell's Wi-Fi and Bluetooth pages need. */
-    private void permissions() {
-        String[] want = Build.VERSION.SDK_INT >= 31
-                ? new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
-                        Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN}
-                : new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
+    static MainActivity current;
+
+    /** Asked only when the shell's Wi-Fi or Bluetooth is first used. */
+    boolean allowed(String... want) {
         for (String p : want) {
             if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(want, 1);
-                return;
+                runOnUiThread(() -> requestPermissions(want, 1));
+                return false;
             }
         }
+        return true;
     }
 
     private void torch(boolean on) {
@@ -281,6 +291,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (current == this) current = null;
         send("q");
         writer.shutdown();
         unregisterReceiver(receiver);
@@ -301,6 +312,7 @@ public class MainActivity extends Activity {
         String l;
         while ((l = r.readLine()) != null) {
             Log.i(TAG, l);
+            if (!l.startsWith("cheip-event ")) log(l);
             if (l.startsWith("cheip-event ")) {
                 String[] w = l.split(" ");
                 if (w.length == 3) event(w[1], w[2]);
@@ -340,7 +352,10 @@ public class MainActivity extends Activity {
                 sum.update(buf, 0, n);
                 got += n;
                 int percent = size > 0 ? (int) (got * 100 / size) : 0;
-                if (percent != shown) status("Downloading the system… " + (shown = percent) + "%");
+                if (percent / 5 != shown) {
+                    shown = percent / 5;
+                    log("get rootfs.bin " + percent + "% (" + (got >> 20) + " MB)");
+                }
             }
         }
         StringBuilder hex = new StringBuilder();
@@ -368,17 +383,29 @@ public class MainActivity extends Activity {
 
     private static String q(File f) { return "'" + f.getAbsolutePath().replace("'", "'\\''") + "'"; }
 
-    private void status(String s) {
+    private final long booted = SystemClock.elapsedRealtime();
+    private final ArrayDeque<String> console = new ArrayDeque<>();
+
+    /** One more line of the boot log. */
+    private void log(String s) {
         synchronized (screen) {
-            screen.bitmap = null;
-            screen.text = s;
+            if (screen.bitmap != null) return;
+            for (String l : s.split("\n")) {
+                console.add(String.format(Locale.ROOT, "[%8.3f] %s",
+                        (SystemClock.elapsedRealtime() - booted) / 1000.0, l));
+                while (console.size() > 200) console.removeFirst();
+            }
         }
         screen.postInvalidate();
     }
 
+    private void status(String s) {
+        synchronized (screen) { screen.bitmap = null; }
+        log(s);
+    }
+
     private class Screen extends View {
         Bitmap bitmap;
-        String text = "";
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
         private final Rect dst = new Rect();
 
@@ -393,18 +420,26 @@ public class MainActivity extends Activity {
                     return;
                 }
             }
-            paint.setColor(Color.WHITE);
-            paint.setTextSize(36);
-            float y = 120, width = getWidth() - 64;
-            for (String l : text.split("\n")) {
-                // wrap long lines so that errors can be read in full
-                do {
-                    int n = paint.breakText(l, true, width, null);
-                    if (n <= 0) n = l.length();
-                    c.drawText(l, 0, n, 32, y, paint);
-                    l = l.substring(n);
-                    y += 44;
-                } while (!l.isEmpty());
+            paint.setColor(0xFF9BE59B);
+            paint.setTypeface(Typeface.MONOSPACE);
+            paint.setTextSize(26);
+            // wrap long lines so that errors can be read in full, newest at the bottom
+            List<String> rows = new ArrayList<>();
+            synchronized (this) {
+                for (String l : console) {
+                    do {
+                        int n = paint.breakText(l, true, getWidth() - 40, null);
+                        if (n <= 0) n = l.length();
+                        rows.add(l.substring(0, n));
+                        l = l.substring(n);
+                    } while (!l.isEmpty());
+                }
+            }
+            int fit = Math.max(1, (getHeight() - 100) / 32);
+            float y = 80;
+            for (String l : rows.subList(Math.max(0, rows.size() - fit), rows.size())) {
+                c.drawText(l, 20, y, paint);
+                y += 32;
             }
         }
 

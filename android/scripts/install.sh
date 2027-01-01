@@ -16,7 +16,7 @@ if [ "$2" = wipe ]; then
 	if grep -q " $BASE/" /proc/mounts; then echo "something is still mounted in $BASE, reboot first"; exit 1; fi
 	rm -rf /data/local/cheipos
 	# the apps installed inside go too
-	pm uninstall org.cheipos.android.apps >/dev/null 2>&1 || true
+	pm uninstall io.github.ibralyam.cheipos.apps >/dev/null 2>&1 || true
 	exit 0
 fi
 want=$(cat "$SRC/version")
@@ -27,7 +27,9 @@ mkdir -p $BASE
 chmod 700 $BASE
 rm -rf /data/local/cheipos/rootfs.new
 mkdir $BASE/rootfs.new
+echo "install: unpacking system $want"
 tar -xzf "$SRC/rootfs.bin" -C $BASE/rootfs.new
+echo "install: unpacked, $(ls $BASE/rootfs.new | tr '\n' ' ')"
 [ -x $BASE/rootfs.new/usr/bin/cheip-android ] || { echo "bad rootfs"; exit 1; }
 # the user's data survives an update
 if [ -d $BASE/rootfs/home ]; then

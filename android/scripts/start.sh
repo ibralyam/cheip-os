@@ -14,6 +14,8 @@ exec 3>&1 1>&2
 # never stop without a word: the app shows these lines
 trap 'echo "start.sh ended with code $?"' EXIT
 set -e
+say() { echo "cheipos: $*"; }
+say "kernel $(uname -r) on $(getprop ro.product.model), Android $(getprop ro.build.version.release)"
 # refuse to mount anything unless mounts stay private to us
 mount --make-rprivate / 2>/dev/null || mount -o rprivate none / || { echo "cannot make mounts private"; exit 1; }
 
@@ -22,6 +24,7 @@ for p in /proc/[0-9]*; do
 	if grep -q "^Uid:[[:space:]]*$UIDN[[:space:]]" $p/status 2>/dev/null; then kill -9 ${p#/proc/} 2>/dev/null || true; fi
 done
 
+say "mount proc, sys, dev in a private namespace"
 mount -t proc proc $ROOT/proc
 # no remount to read-only: it fails on Android (EBUSY). The shell runs as an
 # ordinary uid, which cannot write to backlight, LEDs or power anyway.
@@ -54,6 +57,7 @@ for m in Pictures:Pictures DCIM:DCIM Movies:Movies Music:Music Documents:Documen
 	mount -o bind $s $d || echo "cannot show ${m#*:}"
 done
 
+say "userland $(cat $ROOT/etc/alpine-release 2>/dev/null) (Alpine), shared folders mounted"
 dns=$(getprop net.dns1)
 printf 'nameserver %s\n' "${dns:-1.1.1.1}" > $ROOT/etc/resolv.conf
 tz=$(getprop persist.sys.timezone)
@@ -102,6 +106,7 @@ if [ -n "$old" ] && grep -q broker.sh /proc/$old/cmdline 2>/dev/null; then kill 
 broker=$!
 echo $broker > /data/local/cheipos/broker.pid
 
+say "root broker pid $broker, starting cheip-session as uid $UIDN"
 # 3003 = Android's "inet" group: without it no sockets
 set +e
 chroot $ROOT /usr/bin/env -i \
