@@ -49,9 +49,10 @@ CI-built APKs are signed with a debug key that can differ between builds. If an 
 
 ## Limitations
 
-- Camera, motion sensors, torch, Bluetooth, Wi-Fi, location and telephony are not connected yet.
-- No microphone or GPU acceleration.
-- The phone keyboard may not appear over in-window apps.
+- Cheip OS's own apps have no camera, motion sensors, location, microphone or telephony yet.
+- Android apps inside the engine use the phone's hardware themselves; not tested on a device.
+- The engine is arm64 only: 32-bit-only Android apps do not run.
+- No GPU acceleration for the Cheip OS shell.
 
 ## Security
 
@@ -87,17 +88,18 @@ Include these logs, device model, Android version, and root method when reportin
 Cheip OS is developed by [Cheip Studio](https://github.com/cheipstudio-cmyk) and licensed under GPL-3.0-or-later. This project is an unofficial derivative and uses the same license.
 ## Android and Linux apps
 
-`broker.sh` (root) answers the shell's `doas` and `waydroid` calls with a fixed list of actions. No Waydroid is needed.
+Android apps live inside the **engine**, a second APK (`org.cheipos.android.apps`) that Cheip OS installs by itself. It has no launcher icon. Apps from the Store are stored inside it and are not installed on the phone. The engine is [Black's BlackBox](https://github.com/Black00Z/Blacks-BlackBox) (Apache-2.0) at a fixed commit, with its crash log upload removed (`engine/build.sh`).
+
+The engine is separate because Android apps inside it share its user id. **Do not grant root to "Cheip OS apps"**, or every app inside gets root.
 
 | Action | How |
 |---|---|
-| Separate space | an Android managed profile named `CheipOS`; the main user if the phone refuses |
-| Store: Android app | `pm install` into that profile |
+| Store: Android app | installed inside the engine |
 | Open an Android app | inside the Cheip OS window, on a virtual display |
-| Home icons | apps of the `CheipOS` profile only |
 | Store: Linux app | `apk` in the chroot, curated list only |
 | Sound from Cheip OS and Linux apps | PulseAudio pipe, played by the app |
+| Wi-Fi, mobile data, Bluetooth, airplane mode, torch | the phone's own switches |
 
-Apps of the profile also appear in the phone launcher with a work badge. Any program inside Cheip OS can ask the broker to install an APK. Linux apps are lost when an app update replaces the system.
+`broker.sh` (root) answers the shell with a fixed list of actions. If something fails, send `Download/cheipos.log`.
 
-If something fails, send `Download/cheipos.log`.
+Earlier versions made a work profile named `CheipOS`. It is no longer used. Find it with `su -c 'pm list users'`, then remove it with `su -c 'pm remove-user <id>'` (its apps and data are deleted).
