@@ -2,7 +2,7 @@
 
 An Android app that runs the [cheipOS](https://github.com/cheipstudio-cmyk/cheip-os) interface locally on rooted devices, without flashing or replacing the Android system.
 
-> **Status: experimental.** The display bridge has been tested on PC. The Android app and root scripts have not been tested on device.
+> **Status: experimental.** Tested on one rooted phone; see [Test status](#test-status).
 
 ## Requirements
 
@@ -36,23 +36,31 @@ The APK is built with GitHub Actions.
 2. Grant root permission. On KernelSU and APatch, permissions must be enabled manually in the manager app.
 3. Open **cheipOS**. First-time setup takes time to extract the system.
 
-CI-built APKs are signed with a debug key that can differ between builds. If an update fails to install, uninstall the old version first. User data remains in `/data/local/cheipos`.
+CI-built APKs are signed with a debug key that can differ between builds. If an update fails to install, uninstall the old version first. Installing after an uninstall starts from zero: earlier data is deleted.
 
 ## Test status
 
-| Component | Status |
-|---|---|
-| APK build in CI | Passed for earlier versions |
-| Boot on a rooted phone | Works |
-| Store installs, in-window apps, separate profile, sound | Not tested on device |
-| `broker.sh` with stand-in `pm`/`am` (PC) | Tested |
+Phone report of 2027-01-02 (one rooted phone, KernelSU):
+
+| Component | On the phone | Since then |
+|---|---|---|
+| Boot, Linux apps, storage | works | |
+| Brightness, torch, speaker | works | |
+| F-Droid inside | force closes after a moment | open; crash log added to the report |
+| APK install from Files | works, some app features fail | native programs made executable; untested |
+| Browser | froze cheipOS ("bad frame tag") | fixed in code; untested |
+| Bluetooth search | keeps searching | asks to turn Location on; untested |
+| Wi-Fi list | only the current network | asks Android directly; untested |
+| Back gesture on the lock screen | went to home (PIN bypass) | fixed in code; untested |
+| Reinstall | old data and lock stayed | a new install removes the old one; untested |
 
 ## Limitations
 
-- cheipOS's own apps have no camera, motion sensors, location, microphone or telephony yet.
-- Android apps inside the engine use the phone's hardware themselves; not tested on a device.
+- cheipOS's own apps have no camera, auto-rotate, location, microphone or telephony yet.
+- Apps inside run in one shared sandbox (BlackBox, no root). They are not system apps: features that need their own Android identity (some logins, notifications, background services) can fail.
 - The engine is arm64 only: 32-bit-only Android apps do not run.
 - No GPU acceleration for the cheipOS shell.
+- The first start downloads the system image (needs internet).
 
 ## Security
 
@@ -65,13 +73,11 @@ This app runs scripts as root. Review `android/scripts/` before using it.
 
 ## Uninstalling
 
-Uninstall the app, reboot the device, then delete the data:
+Uninstalling leaves `/data/local/cheipos` until cheipOS is installed again; that new install deletes it, together with the apps inside. To delete it now (reboot first):
 
 ```sh
-su -c 'rm -rf /data/local/cheipos'
+su -c 'rm -rf /data/local/cheipos; pm uninstall org.cheipos.android.apps'
 ```
-
-This permanently deletes all cheipOS data.
 
 ## Troubleshooting
 
@@ -102,6 +108,6 @@ The engine is separate because Android apps inside it share its user id. **Do no
 | Wi-Fi networks, Bluetooth devices | listed, joined and paired through Android |
 | Pictures, DCIM, Movies, Music, Documents, Downloads | the phone's own folders, shared with cheipOS and its Linux apps |
 
-`broker.sh` (root) answers the shell with a fixed list of actions. If something fails, send `Download/cheipos.log`, and `Download/cheipos-apps.log` for an Android app that stays blank.
+`broker.sh` (root) answers the shell with a fixed list of actions. If something fails, send `Download/cheipos-diag.log`, and `Download/cheipos-apps.log` for an Android app that stays blank.
 
 Earlier versions made a work profile named `CheipOS`. It is no longer used. Find it with `su -c 'pm list users'`, then remove it with `su -c 'pm remove-user <id>'` (its apps and data are deleted).

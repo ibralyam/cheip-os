@@ -1,6 +1,12 @@
 #!/bin/sh
 # Inside the chroot, as the cheip user: the sound server, then the shell.
 # stdout belongs to the shell's protocol.
+# stdout carries the frames: D-Bus and what it starts (the browser's helpers)
+# wrote into it and stopped the screen. Only the shell gets it, on fd 3
+if [ "$1" != bus ]; then
+	exec 3>&1 1>&2
+	exec dbus-run-session -- "$0" bus
+fi
 pulseaudio -n --daemonize=yes --exit-idle-time=-1 --use-pid-file=no \
 	--load="module-pipe-sink file=/run/cheip-audio/pcm format=s16le rate=48000 channels=2" \
 	--load="module-suspend-on-idle" \
@@ -10,4 +16,4 @@ mkdir -p "$HOME/.cache"
 { pactl list short sinks 2>&1; } > "$HOME/.cache/cheip-sound.log"
 # a browser in a chroot: WebKit cannot build its own sandbox here
 export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
-exec /usr/bin/cheip-android
+exec /usr/bin/cheip-android 1>&3 3>&-

@@ -109,7 +109,7 @@ chroot $ROOT /usr/bin/env -i \
 	TZ="${tz:-UTC}" XDG_RUNTIME_DIR=/run/user/$UIDN \
 	CHEIP_ANDROID_HOST=1 CHEIP_ANDROID_SIZE=${W}x${H} SLINT_SCALE_FACTOR=2 CHEIP_RENDERER=software \
 	setpriv --reuid=$UIDN --regid=$UIDN --groups=3003,1023 --no-new-privs \
-	dbus-run-session -- /usr/local/bin/cheip-session 1>&3 3>&-
+	/usr/local/bin/cheip-session 1>&3 3>&-
 rc=$?
 kill $broker 2>/dev/null
 # the sound server outlives the shell

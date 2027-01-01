@@ -199,6 +199,9 @@ mod imp {
     /// with no scan of /dev/input and no new thread each time (0.5.x felt
     /// the haptic after the animation)
     pub fn vibrate(ms: u16) {
+        if crate::host::on() {
+            return crate::host::send(&format!("vibrate {ms}"));
+        }
         use std::sync::mpsc::{channel, Sender};
         use std::sync::{Mutex, OnceLock};
         static TX: OnceLock<Mutex<Sender<u16>>> = OnceLock::new();

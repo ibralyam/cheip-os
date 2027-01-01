@@ -7,6 +7,8 @@ import android.bluetooth.BluetoothManager;
 import android.content.*;
 import android.database.Cursor;
 import android.net.Uri;
+import android.net.wifi.ScanResult;
+import android.net.wifi.WifiManager;
 import android.os.Binder;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
@@ -68,6 +70,9 @@ public final class Bt extends ContentProvider {
                 for (Map.Entry<String, String> e : all.entrySet()) line(out, e.getKey(), e.getValue());
                 break;
             }
+            case "wifi":
+                wifi(out);
+                break;
             case "scan":
                 scan(a, Math.min(30, Integer.parseInt(arg)));
                 break;
@@ -108,6 +113,28 @@ public final class Bt extends ContentProvider {
         } catch (ReflectiveOperationException e) {
             return false;
         }
+    }
+
+    /** As `nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list` prints. */
+    @SuppressWarnings("deprecation")
+    private void wifi(StringBuilder out) throws InterruptedException {
+        WifiManager w = getContext().getSystemService(WifiManager.class);
+        w.startScan();
+        Thread.sleep(3000);
+        String now = w.getConnectionInfo().getBSSID();
+        Map<String, String> best = new LinkedHashMap<>();
+        List<ScanResult> all = new ArrayList<>(w.getScanResults());
+        all.sort((x, y) -> y.level - x.level);
+        for (ScanResult r : all) {
+            if (r.SSID == null || r.SSID.isEmpty()) continue;
+            boolean used = r.BSSID.equals(now);
+            if (best.containsKey(r.SSID) && !used) continue;
+            String caps = r.capabilities;
+            boolean locked = caps.contains("WPA") || caps.contains("RSN") || caps.contains("SAE") || caps.contains("WEP");
+            best.put(r.SSID, (used ? "*" : " ") + ":" + r.SSID.replace("\\", "\\\\").replace(":", "\\:").replace('\n', ' ')
+                    + ":" + Math.max(0, Math.min(100, 2 * (r.level + 100))) + ":" + (locked ? "WPA2" : ""));
+        }
+        for (String l : best.values()) out.append(l).append('\n');
     }
 
     private void scan(BluetoothAdapter a, int seconds) throws InterruptedException {

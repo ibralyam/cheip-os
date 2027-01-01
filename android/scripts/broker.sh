@@ -93,6 +93,10 @@ report() {
 		logcat -d -t 1500 | grep -E 'cheipos|blackbox|BlackBox|VirtualApp|ProxyActivity|ActivityStack|AndroidRuntime|FATAL|Fatal signal|SecurityException|ActivityTaskManager|DEBUG |CheipOS' | tail -n 250
 	} > "$f" 2>&1
 	cp "$f" /sdcard/Download/cheipos-apps.log 2>/dev/null
+	# a force close often comes later: Android keeps those apart
+	sleep 45
+	{ echo "== crashes"; logcat -b crash -d -t 200; } >> "$f" 2>&1
+	cp "$f" /sdcard/Download/cheipos-apps.log 2>/dev/null
 }
 
 install_apk() {
@@ -153,6 +157,11 @@ radio() {
 }
 # the networks around, as `nmcli -t` prints them: in use, name, signal, security
 wifi_list() {
+	# the app asks Android itself; `cmd wifi` only if that gives nothing
+	if [ "$1" = yes ]; then
+		list=$(content read --uri content://org.cheipos.android.bt/wifi 2>/dev/null)
+		if [ -n "$list" ]; then printf '%s\n' "$list"; return; fi
+	fi
 	now=$(cmd wifi status 2>/dev/null | sed -n 's/.*Wifi is connected to "\(.*\)".*/\1/p' | head -n 1)
 	[ "$1" = yes ] && cmd wifi start-scan >/dev/null 2>&1 && sleep 3
 	cmd wifi list-scan-results 2>/dev/null | NOW="$now" awk '

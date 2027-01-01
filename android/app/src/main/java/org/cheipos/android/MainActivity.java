@@ -2,6 +2,7 @@ package org.cheipos.android;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -20,7 +21,11 @@ import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.os.Build;
+import android.location.LocationManager;
 import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
@@ -29,6 +34,10 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 
 import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.Arrays;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
@@ -80,11 +89,19 @@ public class MainActivity extends Activity {
                 return;
             }
             File dir = getFilesDir();
+            // installed anew (not updated): nothing of an earlier install stays
+            if (!new File(dir, "version").exists()) {
+                copy("install.sh", new File(dir, "install.sh"));
+                if (su("sh " + q(new File(dir, "install.sh")) + " " + q(dir) + " wipe") != 0) {
+                    status("Could not remove the earlier install:\n" + lastLog);
+                    return;
+                }
+            }
             for (String n : new String[] {"install.sh", "start.sh", "broker.sh", "guest.sh", "session.sh", "engine.apk", "version"}) copy(n, new File(dir, n));
             // the big rootfs is unpacked only when the version changed
             if (su("cmp -s " + q(new File(dir, "version")) + " /data/local/cheipos/version") != 0) {
                 status("Installing (takes minutes)…");
-                copy("rootfs.bin", new File(dir, "rootfs.bin"));
+                fetch(new File(dir, "rootfs.bin"));
                 int rc = su("sh " + q(new File(dir, "install.sh")) + " " + q(dir));
                 new File(dir, "rootfs.bin").delete();
                 if (rc != 0) {
@@ -127,6 +144,11 @@ public class MainActivity extends Activity {
     private void event(String what, String value) {
         if ("torch".equals(what)) {
             torch("1".equals(value));
+        } else if ("vibrate".equals(what)) {
+            try {
+                getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(
+                        Math.max(1, Math.min(2000, Integer.parseInt(value))), VibrationEffect.DEFAULT_AMPLITUDE));
+            } catch (NumberFormatException ignored) { }
         } else if ("brightness".equals(what)) {
             runOnUiThread(() -> {
                 WindowManager.LayoutParams p = getWindow().getAttributes();
@@ -160,6 +182,21 @@ public class MainActivity extends Activity {
         Sensor s = sm.getDefaultSensor(Sensor.TYPE_LIGHT);
         if (s != null) sm.registerListener(light, s, SensorManager.SENSOR_DELAY_NORMAL);
         screen.invalidate();
+        location();
+    }
+
+    private boolean askedLocation;
+
+    /** With Location off, Android gives no Wi-Fi or Bluetooth scan results. */
+    private void location() {
+        if (askedLocation || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
+        askedLocation = true;
+        if (getSystemService(LocationManager.class).isLocationEnabled()) return;
+        new AlertDialog.Builder(this)
+                .setMessage("Turn on Location so that cheipOS can find Wi-Fi networks and Bluetooth devices.")
+                .setPositiveButton("Settings", (d, w) -> startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                .setNegativeButton("Not now", null)
+                .show();
     }
 
     @Override protected void onPause() {
@@ -280,6 +317,45 @@ public class MainActivity extends Activity {
         });
         t.start();
         return t;
+    }
+
+    /** The system image: inside the APK, or downloaded once and checked. */
+    private void fetch(File to) throws Exception {
+        if (Arrays.asList(getAssets().list("")).contains("rootfs.bin")) {
+            copy("rootfs.bin", to);
+            return;
+        }
+        HttpURLConnection c = (HttpURLConnection) new URL(text("rootfs.url")).openConnection();
+        c.setConnectTimeout(30000);
+        c.setReadTimeout(60000);
+        if (c.getResponseCode() != 200) throw new IOException("Download failed: HTTP " + c.getResponseCode());
+        long size = c.getContentLengthLong(), got = 0;
+        int shown = -1;
+        MessageDigest sum = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(to)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                sum.update(buf, 0, n);
+                got += n;
+                int percent = size > 0 ? (int) (got * 100 / size) : 0;
+                if (percent != shown) status("Downloading the system… " + (shown = percent) + "%");
+            }
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte b : sum.digest()) hex.append(String.format("%02x", b & 0xff));
+        if (!hex.toString().equals(text("rootfs.sha256"))) {
+            to.delete();
+            throw new IOException("Downloaded system is damaged. Reopen to try again.");
+        }
+        status("Installing (takes minutes)…");
+    }
+
+    private String text(String asset) throws IOException {
+        try (InputStream in = getAssets().open(asset)) {
+            return new BufferedReader(new InputStreamReader(in)).readLine().trim();
+        }
     }
 
     private void copy(String asset, File to) throws IOException {
