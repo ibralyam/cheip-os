@@ -9,8 +9,14 @@ adb shell appops set org.cheipos.android.apps MANAGE_EXTERNAL_STORAGE allow
 adb exec-in content write --uri $C/apk < "$2"
 adb shell content call --uri $C --method install
 adb shell content read --uri $C/apps
+# a second display, like the window inside Cheip OS
+adb shell settings put global overlay_display_devices 720x1280/320
+sleep 5
+d=$(adb shell dumpsys display | grep -oE 'mDisplayId=[0-9]+' | grep -v '=0$' | head -1 | cut -d= -f2)
+echo "--- display ${d:-0}"
+adb logcat -G 8M
 adb logcat -c
-adb shell am start -W -n org.cheipos.android.apps/.Open --es pkg "$3"
+adb shell am start -W --display "${d:-0}" -n org.cheipos.android.apps/.Open --es pkg "$3"
 sleep 40
 adb exec-out screencap -p > "$out/default.png"
 adb shell dumpsys activity activities > "$out/activities.txt"
@@ -19,3 +25,9 @@ echo '--- on screen'
 grep -E 'mResumedActivity|topResumedActivity|ResumedActivity:|\* Hist' "$out/activities.txt" | head -20
 echo '--- problems'
 grep -E 'FATAL|AndroidRuntime|SecurityException|Permission Denial|ActivityTaskManager: |Open|ActivityStack|Fatal signal|has died' "$out/logcat.txt" | head -150
+echo '--- crashes inside apps'
+# warnings and errors of the engine's own processes, stacks included
+for p in $(grep -E 'android\.apps(:[a-z0-9]+)?' "$out/logcat.txt" | awk '{print $3}' | sort -u | head -8); do
+  echo "--- pid $p"
+  awk -v p="$p" '$3 == p && ($5 == "E" || $5 == "W") && !/hidden method/' "$out/logcat.txt" | cut -c32-330 | head -90
+done
