@@ -38,10 +38,10 @@ public class MainActivity extends Activity {
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private volatile String lastLog = "";
     private static final String OPEN = "org.cheipos.android.OPEN";
-    private static final String TORCH = "org.cheipos.android.TORCH";
     private BroadcastReceiver receiver;
     private AppStage stage;
     private final Speaker speaker = new Speaker();
+    private Process events;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -100,22 +100,34 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** broker.sh asks: show an app of the engine, or switch the torch. */
+    /** broker.sh asks: show an app of the engine. */
     private void listen() {
         receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 String pkg = i.getStringExtra("pkg");
                 if (OPEN.equals(i.getAction()) && pkg != null) stage.open(pkg);
-                else if (TORCH.equals(i.getAction())) torch(i.getBooleanExtra("on", false));
             }
         };
         IntentFilter f = new IntentFilter(OPEN);
-        f.addAction(TORCH);
         // only a sender with DUMP (root, shell, the system) is heard
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(receiver, f, "android.permission.DUMP", null, Context.RECEIVER_EXPORTED);
         } else {
             registerReceiver(receiver, f, "android.permission.DUMP", null);
+        }
+    }
+
+    /** What broker.sh wants done at once, one line each. */
+    private void events() {
+        try {
+            events = Root.start("exec cat /data/local/cheipos/run/events");
+            BufferedReader r = new BufferedReader(new InputStreamReader(events.getInputStream()));
+            String l;
+            while ((l = r.readLine()) != null) {
+                if (l.startsWith("torch ")) torch(l.endsWith("1"));
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "events", e);
         }
     }
 
@@ -148,7 +160,10 @@ public class MainActivity extends Activity {
             if (tag < 0) return;
             if (tag != 'F') throw new IOException("bad frame tag " + tag);
             // the sound pipe exists once the shell is up
-            if (first) speaker.start();
+            if (first) {
+                speaker.start();
+                new Thread(this::events, "events").start();
+            }
             first = false;
             in.readFully(head);
             ByteBuffer hb = ByteBuffer.wrap(head).order(java.nio.ByteOrder.LITTLE_ENDIAN);
@@ -186,6 +201,7 @@ public class MainActivity extends Activity {
         writer.shutdown();
         unregisterReceiver(receiver);
         speaker.stop();
+        if (events != null) events.destroy();
         stage.release();
         super.onDestroy();
     }

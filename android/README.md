@@ -99,7 +99,9 @@ The engine is separate because Android apps inside it share its user id. **Do no
 | Store: Linux app | `apk` in the chroot, curated list only |
 | Sound from Cheip OS and Linux apps | PulseAudio pipe, played by the app |
 | Wi-Fi, mobile data, Bluetooth, airplane mode, torch | the phone's own switches |
+| Wi-Fi networks, Bluetooth devices | listed, joined and paired through Android |
+| Pictures, DCIM, Movies, Music, Documents, Downloads | the phone's own folders, shared with Cheip OS and its Linux apps |
 
-`broker.sh` (root) answers the shell with a fixed list of actions. If something fails, send `Download/cheipos.log`.
+`broker.sh` (root) answers the shell with a fixed list of actions. If something fails, send `Download/cheipos.log`, and `Download/cheipos-apps.log` for an Android app that stays blank.
 
 Earlier versions made a work profile named `CheipOS`. It is no longer used. Find it with `su -c 'pm list users'`, then remove it with `su -c 'pm remove-user <id>'` (its apps and data are deleted).

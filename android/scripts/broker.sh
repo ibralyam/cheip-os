@@ -12,7 +12,7 @@ STATE=${ROOT%/rootfs}
 LOG=$STATE/broker.log
 ICONS=$H/.local/share/waydroid/data/icons
 
-g() { chroot "$ROOT" /bin/setpriv --reuid=7777 --regid=7777 --clear-groups /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
+g() { chroot "$ROOT" /bin/setpriv --reuid=7777 --regid=7777 --groups=1023 /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
 in_root() { chroot "$ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
 
 # Android package names only
@@ -79,6 +79,20 @@ launch() {
 	has "$1" || return 1
 	# the app draws it inside its own window
 	tell OPEN --es pkg "$1"
+	report "$1" &
+}
+
+# what Android says about an app that was just opened, for a blank screen
+report() {
+	sleep 12
+	f=$STATE/apps.log
+	{
+		date
+		echo "opened: $1"
+		dumpsys activity activities | grep -E 'Display #|Hist |ResumedActivity' | head -n 40
+		logcat -d -t 1500 | grep -E 'cheipos|blackbox|BlackBox|VirtualApp|ProxyActivity|ActivityStack|AndroidRuntime|FATAL|Fatal signal|SecurityException|ActivityTaskManager|DEBUG |CheipOS' | tail -n 250
+	} > "$f" 2>&1
+	cp "$f" /sdcard/Download/cheipos-apps.log 2>/dev/null
 }
 
 install_apk() {
@@ -137,12 +151,76 @@ radio() {
 		*) return 1 ;;
 	esac
 }
+# the networks around, as `nmcli -t` prints them: in use, name, signal, security
+wifi_list() {
+	now=$(cmd wifi status 2>/dev/null | sed -n 's/.*Wifi is connected to "\(.*\)".*/\1/p' | head -n 1)
+	[ "$1" = yes ] && cmd wifi start-scan >/dev/null 2>&1 && sleep 3
+	cmd wifi list-scan-results 2>/dev/null | NOW="$now" awk '
+		NR > 1 && $1 ~ /:/ {
+			rssi = $3; sub(/\(.*/, "", rssi)
+			name = $0
+			sub(/^[ \t]*[^ \t]+[ \t]+[^ \t]+[ \t]+[^ \t]+[ \t]+[^ \t]+[ \t]+/, "", name)
+			flags = ""
+			if (match(name, /[ \t]*\[/)) { flags = substr(name, RSTART); name = substr(name, 1, RSTART - 1) }
+			sub(/[ \t]+$/, "", name)
+			if (name == "") next
+			use = name == ENVIRON["NOW"] ? "*" : " "
+			level = 2 * (rssi + 100); if (level > 100) level = 100; if (level < 0) level = 0
+			sec = flags ~ /WPA|RSN|SAE|WEP/ ? "WPA2" : ""
+			gsub(/\\/, "\\\\", name); gsub(/:/, "\\:", name)
+			print use ":" name ":" level ":" sec
+		}'
+}
+wifi_connect() {
+	if [ -z "$2" ]; then o=$(cmd wifi connect-network "$1" open 2>&1)
+	else o=$(cmd wifi connect-network "$1" wpa2 "$2" 2>&1); fi
+	case "$o" in *rror*|*xception*|*ailed*) log "wifi: $o"; return 1 ;; esac
+	# the command only starts it: wait for the phone to say connected
+	for try in 1 2 3 4 5 6 7 8 9 10; do
+		sleep 2
+		cmd wifi status 2>/dev/null | grep -qF "connected to \"$1\"" && return 0
+	done
+	echo "Secrets were required" >&2
+	return 1
+}
+nm() {
+	case "$*" in
+		"radio "*) radio "$2" "$3" ;;
+		"-t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list"*) wifi_list "$9" ;;
+		"-t -f IN-USE,SIGNAL device wifi list"*) wifi_list no | grep '^\*' | awk -F: '{print "*:" $(NF-1)}' ;;
+		"dev wifi connect "*) wifi_connect "$4" "" ;;
+		*) return 1 ;;
+	esac
+}
+
+# Bluetooth devices: the app has Android's Bluetooth
+bt_app() { content read --uri "content://org.cheipos.android.bt/$1" 2>/dev/null; }
+btctl() {
+	t=
+	while :; do
+		case "$1" in
+			--agent) shift 2 ;;
+			--timeout) t=$2; shift 2 ;;
+			*) break ;;
+		esac
+	done
+	case "$2" in *[!0-9A-Fa-f:]*) m= ;; *) m=$2 ;; esac
+	case "$1" in
+		devices) case "$2" in Paired) bt_app paired ;; Connected) bt_app connected ;; *) bt_app devices ;; esac ;;
+		scan) bt_app "scan/${t:-8}" ;;
+		pair|connect|remove|info) [ -n "$m" ] && bt_app "$1/$m" ;;
+		pairable|trust|disconnect) return 0 ;;
+		*) return 1 ;;
+	esac
+}
 
 run() {
 	case "$1" in
 		android) shift; android "$@" ;;
 		linux) linux "$2" "$3" ;;
-		nmcli) [ "$2" = radio ] && radio "$3" "$4" ;;
+		nmcli) shift; nm "$@" ;;
+		wifi-connect) wifi_connect "$2" "$3" ;;
+		btctl) shift; btctl "$@" ;;
 		bt) onoff "svc bluetooth" "$2" ;;
 		airplane) onoff "cmd connectivity airplane-mode" "$2" ;;
 		waydroid)
@@ -157,37 +235,42 @@ run() {
 }
 
 handle() {
-	d=$Q/in/$1
+	id=$1
+	d=$Q/in/$id
 	n=$(g cat "$d/n") || return
-	case "$n" in [1-9]) ;; *) return ;; esac
+	case "$n" in [1-9]|1[0-2]) ;; *) return ;; esac
 	i=1
-	a1= a2= a3= a4=
-	while [ $i -le "$n" ] && [ $i -le 4 ]; do
-		v=$(g cat "$d/$i")
-		eval "a$i=\$v"
+	set --
+	while [ $i -le "$n" ]; do
+		set -- "$@" "$(g cat "$d/$i")"
 		i=$((i + 1))
 	done
 	# root-only folder: the output is collected where the shell cannot interfere
-	out=$ROOT$Q/out-$1
-	run "$a1" "$a2" "$a3" "$a4" > "$out"
+	out=$ROOT$Q/out-$id
+	run "$@" > "$out" 2> "$out.err"
 	rc=$?
 	g tee "$d/out" < "$out" >/dev/null
-	rm -f "$out"
+	g tee "$d/err" < "$out.err" >/dev/null
+	rm -f "$out" "$out.err"
 	g sh -c 'echo "$1" 1<>"$2"' sh "$rc" "$d/done"
 }
 
 log "broker starting"
 if engine; then sync_apps; else log "engine not installed: no Android apps"; fi
-# the shell switches the torch by writing its LED: the app does the real one
-( seen=0
-while kill -0 $$ 2>/dev/null; do
-	t=$(g cat /sys/class/leds/torch/brightness 2>/dev/null)
-	if [ -n "$t" ] && [ "$t" != "$seen" ]; then
-		seen=$t
-		[ "$t" = 0 ] && tell TORCH --ez on false || tell TORCH --ez on true
-	fi
-	sleep 1
-done ) &
+for p in BLUETOOTH_CONNECT BLUETOOTH_SCAN ACCESS_FINE_LOCATION; do
+	pm grant org.cheipos.android android.permission.$p >/dev/null 2>&1
+done
+# the shell switches the torch by writing its LED, here a pipe: the app does
+# the real one at once
+EV=$STATE/run/events
+LED=$ROOT/sys/class/leds/torch/brightness
+if [ -p "$EV" ] && [ -p "$LED" ]; then
+	exec 7<>"$EV" 6<>"$LED"
+	while t=$(dd bs=64 count=1 <&6 2>/dev/null); do
+		case "$t" in *q) break ;; *0) echo "torch 0" >&7 ;; ?*) echo "torch 1" >&7 ;; esac
+	done &
+	trap 'printf q >&6; exit' TERM
+fi
 exec 9<>"$ROOT$Q/fifo"
 while read -r id <&9; do
 	case "$id" in r.*[!A-Za-z0-9]*) ;; r.??????) handle "$id" & ;; esac

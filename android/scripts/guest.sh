@@ -13,6 +13,16 @@ if [ "$name" = doas ]; then
 	[ "$1" = -n ] && shift
 	[ "$1" = /usr/libexec/cheip/cheip-helper ] || exit 1
 	shift
+	# the Wi-Fi password arrives on stdin: name, id, bytes, password
+	if [ "$1" = wifi-connect ]; then
+		IFS= read -r ssid
+		read -r _
+		read -r _
+		IFS= read -r psk
+		set -- wifi-connect "$ssid" "$psk"
+	fi
+elif [ "$name" = bluetoothctl ]; then
+	set -- btctl "$@"
 else
 	set -- "$name" "$@"
 fi
@@ -28,5 +38,6 @@ exec 8<>"$d/done"
 echo "${d##*/}" > "$Q/fifo"
 read -r rc <&8
 [ -f "$d/out" ] && cat "$d/out"
+[ -f "$d/err" ] && cat "$d/err" >&2
 rm -rf "$d"
 exit "${rc:-1}"

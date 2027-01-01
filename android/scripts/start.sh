@@ -44,6 +44,15 @@ mkdir -p $ROOT/run/user/$UIDN $ROOT/home/cheip
 chown $UIDN:$UIDN $ROOT/run/user/$UIDN
 chmod 700 $ROOT/run/user/$UIDN
 chown -R $UIDN:$UIDN $ROOT/home/cheip
+# the phone's own folders, so that Files, Photos and Storage show them
+# (after chown, which must never reach them)
+for m in Pictures:Pictures DCIM:DCIM Movies:Movies Music:Music Documents:Documents Downloads:Download; do
+	s=/data/media/0/${m#*:}
+	d=$ROOT/home/cheip/${m%:*}
+	[ -d $s ] || continue
+	mkdir -p $d
+	mount -o bind $s $d || echo "cannot show ${m#*:}"
+done
 
 dns=$(getprop net.dns1)
 printf 'nameserver %s\n' "${dns:-1.1.1.1}" > $ROOT/etc/resolv.conf
@@ -57,12 +66,13 @@ chmod 755 $ROOT/usr/local/bin/cheip-guest
 ln -sf cheip-guest $ROOT/usr/local/bin/waydroid
 ln -sf cheip-guest $ROOT/usr/local/bin/doas
 ln -sf cheip-guest $ROOT/usr/local/bin/nmcli
+ln -sf cheip-guest $ROOT/usr/local/bin/bluetoothctl
 # a stand-in torch LED (see broker.sh): the real /sys stays read by nobody else
 if [ -d $ROOT/sys/class/leds ]; then
 	mount -t tmpfs -o mode=755 tmpfs $ROOT/sys/class/leds
 	mkdir $ROOT/sys/class/leds/torch
 	echo 1 > $ROOT/sys/class/leds/torch/max_brightness
-	echo 0 > $ROOT/sys/class/leds/torch/brightness
+	mkfifo -m 600 $ROOT/sys/class/leds/torch/brightness
 	chown $UIDN:$UIDN $ROOT/sys/class/leds/torch/brightness
 fi
 # what the shell checks before it offers Android apps
@@ -83,6 +93,11 @@ mount -o bind /data/local/cheipos/audio $ROOT/run/cheip-audio
 cp "$APP/session.sh" $ROOT/usr/local/bin/cheip-session
 chmod 755 $ROOT/usr/local/bin/cheip-session
 
+# what broker.sh tells the app at once (the app reads it through su)
+mkdir -p /data/local/cheipos/run
+rm -f /data/local/cheipos/run/events
+mkfifo -m 600 /data/local/cheipos/run/events
+
 # a broker left by a run that was killed
 old=$(cat /data/local/cheipos/broker.pid 2>/dev/null || true)
 if [ -n "$old" ] && grep -q broker.sh /proc/$old/cmdline 2>/dev/null; then kill $old 2>/dev/null || true; fi
@@ -96,7 +111,7 @@ chroot $ROOT /usr/bin/env -i \
 	PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/home/cheip USER=cheip LANG=C.UTF-8 \
 	TZ="${tz:-UTC}" XDG_RUNTIME_DIR=/run/user/$UIDN \
 	CHEIP_ANDROID_HOST=1 CHEIP_ANDROID_SIZE=${W}x${H} SLINT_SCALE_FACTOR=2 CHEIP_RENDERER=software \
-	setpriv --reuid=$UIDN --regid=$UIDN --groups=3003 --no-new-privs \
+	setpriv --reuid=$UIDN --regid=$UIDN --groups=3003,1023 --no-new-privs \
 	dbus-run-session -- /usr/local/bin/cheip-session 1>&3 3>&-
 rc=$?
 kill $broker 2>/dev/null
