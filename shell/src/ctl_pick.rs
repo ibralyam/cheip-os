@@ -1,4 +1,4 @@
-//! The Cheip OS picker: files to upload (a site in the browser) or the
+//! The cheipOS picker: files to upload (a site in the browser) or the
 //! folder a download goes to. One sheet in the shell, the same folders as
 //! Files; whoever asks gets the answer through a callback.
 

@@ -2,7 +2,7 @@
 //! three kinds of app, shown and switched in Settings > Apps > the app (and,
 //! for Store apps, in their Store page).
 //!
-//! - Cheip OS' own apps: on until turned off. The interface checks before
+//! - cheipOS' own apps: on until turned off. The interface checks before
 //!   it opens the camera, records sound or goes online for that app.
 //! - Linux apps from the Store: camera and microphone off until turned on,
 //!   network on. Enforced by the sandbox they start in.

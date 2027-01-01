@@ -2,6 +2,7 @@ slint::include_modules!();
 
 pub mod apk;
 pub mod appinfo;
+pub mod host;
 pub mod credits;
 pub mod night;
 #[macro_use]
@@ -145,7 +146,7 @@ pub fn bg<F: FnOnce() + Send + 'static>(f: F) {
 pub fn web_main() {
     use slint::ComponentHandle;
     // A panic in the browser stops the whole demo: say where in the console
-    std::panic::set_hook(Box::new(|info| web_log(&format!("Cheip OS demo panic: {info}"))));
+    std::panic::set_hook(Box::new(|info| web_log(&format!("cheipOS demo panic: {info}"))));
     let ui = AppWindow::new().expect("finestra");
     // The phone's screen, 360x640 points: the page keeps the canvas at that
     // CSS size and scales it to the drawn phone. A size taken from the browser

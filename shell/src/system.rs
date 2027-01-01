@@ -324,7 +324,7 @@ pub fn vbat_mv() -> Option<i32> {
             }
         }
         // Channels with a label file (spmi-vadc). The battery's own sense line
-        // (vbat_sns, added by Cheip OS to the device tree) first: vph_pwr is the
+        // (vbat_sns, added by cheipOS to the device tree) first: vph_pwr is the
         // system rail and on the charger it shows the charger, not the battery.
         for want in ["vbat", "vph"] {
             for f in fs::read_dir(d.path()).ok()?.flatten() {
@@ -357,7 +357,7 @@ pub fn vbat_mv() -> Option<i32> {
 
 /// Battery numbers for Settings > Battery. Charge and current come from the
 /// PMIC gauge when it answers; health and cycles from the battery driver when
-/// it has them, otherwise cycles are counted by Cheip OS itself
+/// it has them, otherwise cycles are counted by cheipOS itself
 #[derive(Clone, Default, Debug)]
 pub struct PowerInfo {
     /// charge left in mAh (gauge), None without a current sensor
@@ -367,7 +367,7 @@ pub struct PowerInfo {
     pub capacity_mah: f64,
     pub health: Option<i32>,
     pub cycles: Option<f64>,
-    /// true: counted by Cheip OS (the battery does not report them)
+    /// true: counted by cheipOS (the battery does not report them)
     pub cycles_counted: bool,
 }
 
@@ -663,6 +663,9 @@ fn iio_has(prefix: &str) -> bool {
 
 /// In sysfs (IIO) or behind iio-sensor-proxy (a DSP's sensors)
 pub fn has_light_sensor() -> bool {
+    if crate::host::on() {
+        return true;
+    }
     iio_has("in_illuminance") || crate::sensorproxy::has("HasAmbientLight")
 }
 
@@ -676,6 +679,9 @@ pub fn has_gps() -> bool {
 }
 
 pub fn has_backlight() -> bool {
+    if crate::host::on() {
+        return true;
+    }
     backlight_dir().is_some()
 }
 
@@ -684,6 +690,9 @@ fn backlight_dir() -> Option<PathBuf> {
 }
 
 pub fn brightness() -> Option<f32> {
+    if crate::host::on() {
+        return crate::host::brightness();
+    }
     let d = backlight_dir()?;
     let cur: f32 = read_trim(d.join("brightness"))?.parse().ok()?;
     let max: f32 = read_trim(d.join("max_brightness"))?.parse().ok()?;
@@ -732,6 +741,9 @@ pub fn notif_light(on: bool) {
 }
 
 pub fn set_brightness(v: f32) {
+    if crate::host::on() {
+        return crate::host::set_brightness(v);
+    }
     if let Some(d) = backlight_dir() {
         if let Some(max) = read_trim(d.join("max_brightness")).and_then(|m| m.parse::<f32>().ok()) {
             let val = ((v.clamp(0.02, 1.0)) * max).round() as i64;
@@ -748,6 +760,9 @@ fn torch_dir() -> Option<PathBuf> {
 }
 
 pub fn set_torch(on: bool) {
+    if crate::host::on() {
+        return crate::host::send(if on { "torch 1" } else { "torch 0" });
+    }
     if let Some(d) = torch_dir() {
         let max = read_trim(d.join("max_brightness")).unwrap_or_else(|| "1".into());
         let _ = fs::write(d.join("brightness"), if on { max } else { "0".into() });
@@ -774,7 +789,7 @@ pub fn low_ram() -> bool {
         .is_some_and(|kb| kb < 1_800_000)
 }
 
-/// A marker file of Cheip OS in /var/lib/cheip, set or cleared. The shell
+/// A marker file of cheipOS in /var/lib/cheip, set or cleared. The shell
 /// is a normal user and that folder is root's: the helper does it (only the
 /// few names it knows)
 pub fn flag(name: &str, on: bool) -> bool {
@@ -865,7 +880,7 @@ fn android_ime_once() {
     });
 }
 
-/// Cheip OS running as an app on an Android phone: Android is the host, always
+/// cheipOS running as an app on an Android phone: Android is the host, always
 /// up, and there is no Waydroid process to look for
 fn android_host() -> bool {
     std::env::var_os("CHEIP_ANDROID_HOST").is_some()
@@ -1794,14 +1809,14 @@ pub const ASOUND_CONF: &str = "/etc/asound.conf";
 /// there. `bt`: the Bluetooth headphones, else the phone's own sound card
 pub fn asound_mark(bt: Option<&str>) -> String {
     match bt {
-        Some(mac) => format!("# Cheip OS: sound goes to Bluetooth {mac}"),
-        None => "# Cheip OS: sound goes to the phone, v2".into(),
+        Some(mac) => format!("# cheipOS: sound goes to Bluetooth {mac}"),
+        None => "# cheipOS: sound goes to the phone, v2".into(),
     }
 }
 
 /// The sound goes to Bluetooth headphones
 pub fn bt_route() -> bool {
-    fs::read_to_string(ASOUND_CONF).is_ok_and(|c| c.starts_with("# Cheip OS: sound goes to Bluetooth"))
+    fs::read_to_string(ASOUND_CONF).is_ok_and(|c| c.starts_with("# cheipOS: sound goes to Bluetooth"))
 }
 
 /// ALSA "default" for every app: the Bluetooth headphones when connected

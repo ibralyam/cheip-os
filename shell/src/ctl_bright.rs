@@ -19,6 +19,9 @@ fn iio_dir() -> Option<std::path::PathBuf> {
 
 /// Lux from IIO, else from iio-sensor-proxy (a DSP's light sensor)
 fn lux() -> Option<f32> {
+    if crate::host::on() {
+        return crate::host::light();
+    }
     let Some(dir) = iio_dir() else { return crate::sensorproxy::light_lux() };
     let read = |f: &str| std::fs::read_to_string(dir.join(f)).ok().and_then(|v| v.trim().parse::<f32>().ok());
     read("in_illuminance_input").or_else(|| read("in_illuminance_raw"))

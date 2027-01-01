@@ -524,7 +524,7 @@ export component SettingsApp inherits Rectangle {
                     Rectangle { height: 14px; }
                     MainRow { current: root.wide && root.entry == "android"; first: true; icon: Icons.android-f; hue: 1; label: @tr("Android apps"); detail: Sys.android-phase == "download" ? @tr("Downloading") : Sys.android-phase == "setup" ? @tr("Setting up") : Sys.android-phase == "starting" ? @tr("Starting") : Sys.android-running ? @tr("Running") : Sys.android-ready ? @tr("Suspended") : @tr("Not set up"); clicked => { root.entry = "android"; Settings.open-page("android"); } }
                     MainRow { current: root.wide && root.entry == "system"; icon: Icons.phone-device; hue: 1; label: @tr("System"); detail: @tr("Languages, time, reset"); clicked => { root.entry = "system"; Settings.open-page("system"); } }
-                    MainRow { current: root.wide && root.entry == "update"; icon: Icons.update-f; hue: 1; label: @tr("System update"); detail: Sys.update-available ? @tr("Update available: ") + Sys.update-version : @tr("Cheip OS ") + Sys.version; clicked => { root.entry = "update"; Settings.open-page("update"); } }
+                    MainRow { current: root.wide && root.entry == "update"; icon: Icons.update-f; hue: 1; label: @tr("System update"); detail: Sys.update-available ? @tr("Update available: ") + Sys.update-version : @tr("cheipOS ") + Sys.version; clicked => { root.entry = "update"; Settings.open-page("update"); } }
                     MainRow { current: root.wide && root.entry == "about"; last: true; icon: Icons.info-f; hue: 1; label: Sys.tablet ? @tr("About tablet") : @tr("About phone"); detail: Sys.model; clicked => { root.entry = "about"; Settings.open-page("about"); } }
                 }
                 if Sys.demo && Settings.query == "": Header { text: @tr("Try it (demo only)"); }
@@ -540,7 +540,7 @@ export component SettingsApp inherits Rectangle {
         key: "gen"; rest: root.pane-x; away: root.width;
         width: root.pane-w; pane: root.wide;
         title: Settings.title;
-        // About: the Cheip OS mark, the version, then what this device is
+        // About: the cheipOS mark, the version, then what this device is
         if Settings.rows.length > 1 && Settings.rows[1].key == "act:devname": Rectangle {
             height: 250px;
             Rectangle {
@@ -548,7 +548,7 @@ export component SettingsApp inherits Rectangle {
                 background: Theme.primary-container;
                 CheipLoader { size: 84px; running: false; tint: Theme.on-primary-container; }
             }
-            Text { y: 134px; width: parent.width; text: @tr("Cheip OS"); color: Theme.on-surface; font-family: Theme.display; font-size: 34px; font-weight: 500; horizontal-alignment: center; }
+            Text { y: 134px; width: parent.width; text: @tr("cheipOS"); color: Theme.on-surface; font-family: Theme.display; font-size: 34px; font-weight: 500; horizontal-alignment: center; }
             Rectangle {
                 y: 182px; height: 30px; width: vt.preferred-width + 28px; x: (parent.width - self.width) / 2; border-radius: 15px;
                 background: Theme.secondary-container;
@@ -983,7 +983,7 @@ export component SettingsApp inherits Rectangle {
                 fill: Sys.update-available ? Theme.primary : Theme.secondary-container;
             }
             Icon { x: 36px; y: 36px; d: Icons.update-f; size: 32px; tint: Sys.update-available ? Theme.on-primary : Theme.on-secondary-container; }
-            Text { x: 100px; y: 26px; text: @tr("Cheip OS ") + (Sys.update-available ? Sys.update-version : Sys.version); color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 500; }
+            Text { x: 100px; y: 26px; text: @tr("cheipOS ") + (Sys.update-available ? Sys.update-version : Sys.version); color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 500; }
             notes := Text { x: 100px; y: 58px; width: parent.width - 120px; height: self.preferred-height; text: Sys.update-state; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
             // checking: the Cheip star turns where the button was
             if Sys.update-progress < 0 && Sys.update-state == @tr("Checking…"): CheipLoader { x: parent.width - 56px; y: parent.height - 60px; size: 36px; }
@@ -1027,7 +1027,7 @@ export component SettingsApp inherits Rectangle {
             PillButton { label: @tr("Open"); icon: Icons.play-f; solid: true; clicked => { Shell.open-app(Settings.info-id, root.width / 2 - 28px, 300px, 56px); } }
             if Settings.info-android || Settings.info-kind == "Linux app": PillButton { label: @tr("Uninstall"); icon: Icons.trash; active: true; clicked => { Shell.uninstall(Settings.info-id); } }
         }
-        InfoItem { first: true; label: @tr("Storage"); value: Settings.info-bridge ? @tr("Its own folder, removed with it") : Settings.info-android ? @tr("Managed by Android") : Settings.info-kind == "Linux app" ? @tr("Installed from the Linux repositories") : @tr("Part of Cheip OS"); }
+        InfoItem { first: true; label: @tr("Storage"); value: Settings.info-bridge ? @tr("Its own folder, removed with it") : Settings.info-android ? @tr("Managed by Android") : Settings.info-kind == "Linux app" ? @tr("Installed from the Linux repositories") : @tr("Part of cheipOS"); }
         InfoItem { last: true; label: @tr("Version"); value: Settings.info-android || Settings.info-bridge ? @tr("From Android") : Settings.info-kind == "Linux app" ? @tr("Updated with the system") : Sys.version; }
         // what the app may use, each with its switch
         if Settings.info-perms.length > 0 || Settings.info-perm-note != "": Text {

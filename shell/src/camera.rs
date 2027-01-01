@@ -417,6 +417,9 @@ pub fn torch_led() -> Option<(PathBuf, u32)> {
 }
 
 pub fn set_torch(on: bool) {
+    if crate::host::on() {
+        return crate::system::set_torch(on);
+    }
     if let Some((p, max)) = torch_led() {
         let _ = std::fs::write(p.join("brightness"), if on { max.to_string() } else { "0".into() });
     }

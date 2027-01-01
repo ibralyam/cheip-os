@@ -8,7 +8,7 @@ import android.util.Log;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Plays what Cheip OS plays: PulseAudio in the chroot writes into a pipe. */
+/** Plays what cheipOS plays: PulseAudio in the chroot writes into a pipe. */
 final class Speaker {
     private static final String PIPE = "/data/local/cheipos/audio/pcm";
     private static final int RATE = 48000;

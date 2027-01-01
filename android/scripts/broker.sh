@@ -186,7 +186,7 @@ wifi_connect() {
 nm() {
 	case "$*" in
 		"radio "*) radio "$2" "$3" ;;
-		"-t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list"*) wifi_list "$9" ;;
+		"-t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list"*) wifi_list yes ;;
 		"-t -f IN-USE,SIGNAL device wifi list"*) wifi_list no | grep '^\*' | awk -F: '{print "*:" $(NF-1)}' ;;
 		"dev wifi connect "*) wifi_connect "$4" "" ;;
 		*) return 1 ;;
@@ -260,17 +260,24 @@ if engine; then sync_apps; else log "engine not installed: no Android apps"; fi
 for p in BLUETOOTH_CONNECT BLUETOOTH_SCAN ACCESS_FINE_LOCATION; do
 	pm grant org.cheipos.android android.permission.$p >/dev/null 2>&1
 done
-# the shell switches the torch by writing its LED, here a pipe: the app does
-# the real one at once
-EV=$STATE/run/events
-LED=$ROOT/sys/class/leds/torch/brightness
-if [ -p "$EV" ] && [ -p "$LED" ]; then
-	exec 7<>"$EV" 6<>"$LED"
-	while t=$(dd bs=64 count=1 <&6 2>/dev/null); do
-		case "$t" in *q) break ;; *0) echo "torch 0" >&7 ;; ?*) echo "torch 1" >&7 ;; esac
-	done &
-	trap 'printf q >&6; exit' TERM
-fi
+# what the phone says about sound, Wi-Fi and Bluetooth, for a bug report
+diag() {
+	sleep 25
+	{
+		echo "== $(getprop ro.product.model) Android $(getprop ro.build.version.release)"
+		echo "== sound"; cat "$H/.cache/cheip-sound.log" 2>/dev/null
+		ls $ROOT/usr/lib/gstreamer-1.0 | grep -E 'pulse|alsa|autodetect'
+		echo "== location $(settings get secure location_mode)"
+		echo "== wifi"; cmd wifi status 2>&1 | head -5
+		cmd wifi list-scan-results 2>&1 | wc -l
+		echo "== bluetooth $(settings get global bluetooth_on)"
+		bt_app scan/6 | wc -l
+		dumpsys package org.cheipos.android | grep -E 'BLUETOOTH|LOCATION' | grep granted
+		echo "== broker"; tail -n 30 $STATE/broker.log
+	} > $STATE/diag.log 2>&1
+	cp $STATE/diag.log /sdcard/Download/cheipos-diag.log
+}
+diag &
 exec 9<>"$ROOT$Q/fifo"
 while read -r id <&9; do
 	case "$id" in r.*[!A-Za-z0-9]*) ;; r.??????) handle "$id" & ;; esac

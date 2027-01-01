@@ -1,5 +1,5 @@
 {
-  "_": "Who helps make Cheip OS, shown at the bottom of each app's info page and in Settings > About. Add yourself in the pull request that adds your work: a GitHub name, and what you did in a few words. apps: the system apps (ids as in controller.rs SYSTEM_APPS) a person worked on.",
+  "_": "Who helps make cheipOS, shown at the bottom of each app's info page and in Settings > About. Add yourself in the pull request that adds your work: a GitHub name, and what you did in a few words. apps: the system apps (ids as in controller.rs SYSTEM_APPS) a person worked on.",
   "people": [
     {
       "who": "XerlB",

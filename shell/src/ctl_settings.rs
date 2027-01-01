@@ -397,7 +397,7 @@ fn credit_rows() -> Vec<SRow> {
     if people.is_empty() {
         return vec![];
     }
-    let mut v = vec![h("Credits"), note("Cheip OS is made with people who port it to their phones, build apps, translate and test. Thank you!")];
+    let mut v = vec![h("Credits"), note("cheipOS is made with people who port it to their phones, build apps, translate and test. Thank you!")];
     for p in people {
         v.push(SRow { kind: 3, key: "".into(), title: p.who.into(), subtitle: p.did.into(), glyph: "".into(), on: false, value: 0.0, fault: "".into() });
     }
@@ -739,9 +739,9 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             v.push(h("Apps"));
             for (id, name, _) in crate::controller::SYSTEM_APPS.iter().filter(|a| !crate::controller::removed(a.0)) {
                 let on = !crate::controller::notif_off(st, id);
-                // Settings speaks for the system: updates of Cheip OS, Android starting
+                // Settings speaks for the system: updates of cheipOS, Android starting
                 let (name, what) = match *id {
-                    "settings" => ("System and updates", "Updates of Cheip OS, Android"),
+                    "settings" => ("System and updates", "Updates of cheipOS, Android"),
                     "store" => (*name, "App updates"),
                     "files" => (*name, "Downloads"),
                     _ => (*name, ""),
@@ -957,7 +957,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
         "developer" => ("Developer options".into(), vec![
             sw("p:fps", "Show frame rate", "Frames per second and renderer, in a corner", pb(st, "fps", false)),
             sw("ch:test", "Test updates", "New builds first, may have bugs", if st.live { crate::update::channel() == "test" } else { pb(st, "ch_test", false) }),
-            sw("x:remote", "USB repair access", "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
+            sw("x:remote", "USB repair access", "Lets the cheipOS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
         ]),
         "about" => {
             let sysg = ui.global::<Sys>();
@@ -975,7 +975,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 val("", "Storage", &ui.global::<Settings>().get_storage_total()),
                 val("", "Screen", &format!("{} x {}", size.width.min(size.height), size.width.max(size.height))),
                 h("Software"),
-                val("", "Cheip OS version", &sysg.get_version()),
+                val("", "cheipOS version", &sysg.get_version()),
                 val("", "System", arch),
                 val("", "Kernel", &sysg.get_kernel()),
                 val("act:build", "Build number", &format!("cheip-{}-mainline", crate::controller::VERSION)),
@@ -1046,9 +1046,9 @@ fn compute_usage() -> Usage {
     let images = files::dir_size(std::path::Path::new("/var/lib/waydroid/images"));
     items.push(UsageItem("images", "Android system", images, tr("The Android system images")));
 
-    // the rest of what is used: Cheip OS itself, caches, app data
+    // the rest of what is used: cheipOS itself, caches, app data
     let known: u64 = items.iter().map(|i| i.2).sum();
-    items.push(UsageItem("system", "System", used.saturating_sub(known), tr("Cheip OS, caches and app settings")));
+    items.push(UsageItem("system", "System", used.saturating_sub(known), tr("cheipOS, caches and app settings")));
     Usage { used, total, items }
 }
 
@@ -1062,7 +1062,7 @@ fn demo_usage() -> Usage {
         UsageItem("docs", "Documents", 21 * M, tr("Documents and other files")),
         UsageItem("downloads", "Downloads", 58 * M, tr("The Downloads folder")),
         UsageItem("images", "Android system", 880 * M, tr("The Android system images")),
-        UsageItem("system", "System", 1129 * M, tr("Cheip OS, caches and app settings")),
+        UsageItem("system", "System", 1129 * M, tr("cheipOS, caches and app settings")),
     ];
     Usage { used: items.iter().map(|i| i.2).sum(), total: 6010 * M, items }
 }

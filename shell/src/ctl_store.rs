@@ -288,7 +288,7 @@ pub fn push(ui: &AppWindow) {
         g.set_apps(ModelRc::new(VecModel::from(apps)));
     });
     // Cheip apps: the ones not on the phone first (to add), then the rest.
-    // Each has its own version; its update comes with Cheip OS
+    // Each has its own version; its update comes with cheipOS
     let sys = ui.global::<crate::Sys>();
     let os_busy = sys.get_update_progress() >= 0.0;
     let os_p = sys.get_update_progress().max(0.0);
@@ -321,7 +321,7 @@ fn sys_item(ui: &AppWindow, id: &str, name: &str, os_busy: bool, os_p: f32) -> S
     let (action, busy, progress) = if gone {
         ("Install", false, 0.0)
     } else if up.is_some() && os_busy {
-        (if controller::apps_release() { "Updating" } else { "Updating with Cheip OS" }, true, os_p)
+        (if controller::apps_release() { "Updating" } else { "Updating with cheipOS" }, true, os_p)
     } else if up.is_some() {
         ("Update", false, 0.0)
     } else {
@@ -779,7 +779,7 @@ pub fn open_detail(ui: &AppWindow, id: &str) {
         g.set_detail_desc(desc.into());
         g.set_detail_meta(
             format!(
-                "Version {}  ·  Cheip Studio  ·  {}  ·  Updates come with Cheip OS",
+                "Version {}  ·  Cheip Studio  ·  {}  ·  Updates come with cheipOS",
                 info.version,
                 if FIXED_APPS.contains(&sid) { "Built in" } else { "Can be removed" }
             )
@@ -947,7 +947,7 @@ fn set_removed(ui: &AppWindow, id: &str, gone: bool) {
 }
 
 pub fn wire(ui: &AppWindow) {
-    // Phones updated from an older Cheip OS have the built-in copies only:
+    // Phones updated from an older cheipOS have the built-in copies only:
     // two minutes after start (network up), the packaged apps that are on
     // the home are fetched once in the background
     if controller::shared().map(|st| st.borrow().live).unwrap_or(false) {
@@ -986,7 +986,7 @@ pub fn wire(ui: &AppWindow) {
             } else if crate::appinfo::update(sys_id).is_some() {
                 if ui.global::<crate::Sys>().get_update_progress() < 0.0 {
                     controller::start_os_update(&ui);
-                    controller::toast(&ui, if controller::apps_release() { "Downloading the update" } else { "Updating with Cheip OS" });
+                    controller::toast(&ui, if controller::apps_release() { "Downloading the update" } else { "Updating with cheipOS" });
                 }
             } else {
                 let w = ui.window().size().to_logical(ui.window().scale_factor());

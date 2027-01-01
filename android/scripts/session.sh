@@ -5,4 +5,9 @@ pulseaudio -n --daemonize=yes --exit-idle-time=-1 --use-pid-file=no \
 	--load="module-pipe-sink file=/run/cheip-audio/pcm format=s16le rate=48000 channels=2" \
 	--load="module-suspend-on-idle" \
 	--load="module-native-protocol-unix" >/dev/null 2>&1 || echo "no sound server" >&2
+# for the bug report (broker.sh)
+mkdir -p "$HOME/.cache"
+{ pactl list short sinks 2>&1; } > "$HOME/.cache/cheip-sound.log"
+# a browser in a chroot: WebKit cannot build its own sandbox here
+export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
 exec /usr/bin/cheip-android

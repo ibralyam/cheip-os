@@ -2,7 +2,7 @@
 name = "cheip-shell"
 version = "0.0.0"
 edition = "2021"
-description = "Shell di Cheip OS per i Lumia MSM8x26"
+description = "Shell di cheipOS per i Lumia MSM8x26"
 license = "GPL-3.0-or-later"
 build = "build.rs"
 
@@ -35,7 +35,7 @@ required-features = ["native"]
 
 [features]
 default = ["desktop"]
-# Cheip OS inside an Android app (root, chroot): no display of its own,
+# cheipOS inside an Android app (root, chroot): no display of its own,
 # frames go out on stdout and touches come in on stdin
 android-bridge = ["native", "dep:i-slint-core", "slint/renderer-software", "slint/software-renderer-path", "slint/software-renderer-systemfonts"]
 # Sviluppo su PC: finestra 360x640
@@ -80,7 +80,7 @@ url = "2"
 percent-encoding = "2"
 # Solo per gli screenshot headless: il backend del telefono abilita già i decoder
 i-slint-core = { version = "=1.19.1", features = ["image-decoders"], optional = true }
-# Cheip OS patch (vendor/): turn the screen at runtime for auto-rotate
+# cheipOS patch (vendor/): turn the screen at runtime for auto-rotate
 i-slint-backend-linuxkms = { version = "=1.19.1", default-features = false, optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 gstreamer = { version = "0.25", optional = true }
@@ -122,7 +122,7 @@ strip = true
 # unwind: a panic in a background reader must not take the whole interface down
 panic = "unwind"
 
-# Cheip OS: linuxkms with double-buffered dumb buffers (partial redraws on the phone)
+# cheipOS: linuxkms with double-buffered dumb buffers (partial redraws on the phone)
 [patch.crates-io]
 i-slint-backend-linuxkms = { path = "vendor/i-slint-backend-linuxkms-1.19.1" }
 i-slint-renderer-skia = { path = "vendor/i-slint-renderer-skia-1.19.1" }

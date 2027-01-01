@@ -67,12 +67,14 @@ ln -sf cheip-guest $ROOT/usr/local/bin/waydroid
 ln -sf cheip-guest $ROOT/usr/local/bin/doas
 ln -sf cheip-guest $ROOT/usr/local/bin/nmcli
 ln -sf cheip-guest $ROOT/usr/local/bin/bluetoothctl
+# the shell looks for Waydroid here before it offers to install an APK
+ln -sf ../local/bin/cheip-guest $ROOT/usr/bin/waydroid
 # a stand-in torch LED (see broker.sh): the real /sys stays read by nobody else
 if [ -d $ROOT/sys/class/leds ]; then
 	mount -t tmpfs -o mode=755 tmpfs $ROOT/sys/class/leds
 	mkdir $ROOT/sys/class/leds/torch
 	echo 1 > $ROOT/sys/class/leds/torch/max_brightness
-	mkfifo -m 600 $ROOT/sys/class/leds/torch/brightness
+	echo 0 > $ROOT/sys/class/leds/torch/brightness
 	chown $UIDN:$UIDN $ROOT/sys/class/leds/torch/brightness
 fi
 # what the shell checks before it offers Android apps
@@ -92,11 +94,6 @@ chown $UIDN:$UIDN /data/local/cheipos/audio /data/local/cheipos/audio/pcm
 mount -o bind /data/local/cheipos/audio $ROOT/run/cheip-audio
 cp "$APP/session.sh" $ROOT/usr/local/bin/cheip-session
 chmod 755 $ROOT/usr/local/bin/cheip-session
-
-# what broker.sh tells the app at once (the app reads it through su)
-mkdir -p /data/local/cheipos/run
-rm -f /data/local/cheipos/run/events
-mkfifo -m 600 /data/local/cheipos/run/events
 
 # a broker left by a run that was killed
 old=$(cat /data/local/cheipos/broker.pid 2>/dev/null || true)

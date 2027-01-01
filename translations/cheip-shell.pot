@@ -831,7 +831,7 @@ msgid "What the phone is doing, updated every few seconds"
 msgstr ""
 
 #: shell/ui/main.slint:124 shell/ui/settings.slint:551 shell/ui/splash.slint:74
-msgid "Cheip OS"
+msgid "cheipOS"
 msgstr ""
 
 #: shell/ui/main.slint:832
@@ -863,7 +863,7 @@ msgid "Powering off"
 msgstr ""
 
 #: shell/ui/main.slint:1091 shell/ui/screens.slint:2406 shell/ui/settings.slint:527
-msgid "Cheip OS "
+msgid "cheipOS "
 msgstr ""
 
 #: shell/ui/main.slint:1091
@@ -2327,7 +2327,7 @@ msgid "Installed from the Linux repositories"
 msgstr ""
 
 #: shell/ui/settings.slint:1030
-msgid "Part of Cheip OS"
+msgid "Part of cheipOS"
 msgstr ""
 
 #: shell/ui/settings.slint:1031
@@ -2507,7 +2507,7 @@ msgid "Changing language…"
 msgstr ""
 
 #: shell/ui/setup.slint:96
-msgid "Welcome to Cheip OS"
+msgid "Welcome to cheipOS"
 msgstr ""
 
 #: shell/ui/setup.slint:102
@@ -2627,7 +2627,7 @@ msgid "Up to date"
 msgstr ""
 
 #: shell/ui/store.slint:180
-msgid "Cheip OS checks for app updates every few hours"
+msgid "cheipOS checks for app updates every few hours"
 msgstr ""
 
 #: shell/ui/store.slint:198 shell/src/controller.rs:148
@@ -3471,7 +3471,7 @@ msgid "System and updates"
 msgstr ""
 
 #: shell/src/calendar.rs
-msgid "Updates of Cheip OS, Android"
+msgid "Updates of cheipOS, Android"
 msgstr ""
 
 #: shell/src/calendar.rs
@@ -4051,7 +4051,7 @@ msgid "Pick a JPG or PNG picture"
 msgstr ""
 
 #: apps/novagram/src/ui.rs:1385
-msgid "Voice messages play in Novagram on Cheip OS"
+msgid "Voice messages play in Novagram on cheipOS"
 msgstr ""
 
 #: apps/novagram/src/ui.rs:1451
@@ -4407,7 +4407,7 @@ msgid "Checking for updates"
 msgstr ""
 
 #: shell/src/ctl_appopts.rs:385
-msgid "Updating with Cheip OS"
+msgid "Updating with cheipOS"
 msgstr ""
 
 #: shell/src/ctl_audio.rs:436
@@ -4723,7 +4723,7 @@ msgid "%1 of %2 on"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:400
-msgid "Cheip OS is made with people who port it to their phones, build apps, translate and test. Thank you!"
+msgid "cheipOS is made with people who port it to their phones, build apps, translate and test. Thank you!"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:409
@@ -5239,7 +5239,7 @@ msgid "USB repair access"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:960
-msgid "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start"
+msgid "Lets the cheipOS developer connect over the USB cable with his key, to fix this phone. From the next start"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:970
@@ -5271,7 +5271,7 @@ msgid "Software"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:978
-msgid "Cheip OS version"
+msgid "cheipOS version"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:980
@@ -5315,7 +5315,7 @@ msgid "The Android system images"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:1051 shell/src/ctl_settings.rs:1065
-msgid "Cheip OS, caches and app settings"
+msgid "cheipOS, caches and app settings"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:1058

@@ -896,7 +896,7 @@ fn alarm_lines(minutes: i32, title: &str) -> Vec<String> {
 /// (VTIMEZONE), only as far as this event needs
 pub fn write_event(e: &IcsEvent, tz: &str, stamp: &str) -> String {
     let zone_name = tz.parse::<Tz>().ok().map(|_| tz);
-    let mut lines: Vec<String> = vec!["BEGIN:VCALENDAR".into(), "PRODID:-//Cheip OS//Calendar//EN".into(), "VERSION:2.0".into(), "BEGIN:VEVENT".into(), format!("UID:{}", e.uid), format!("DTSTAMP:{stamp}")];
+    let mut lines: Vec<String> = vec!["BEGIN:VCALENDAR".into(), "PRODID:-//cheipOS//Calendar//EN".into(), "VERSION:2.0".into(), "BEGIN:VEVENT".into(), format!("UID:{}", e.uid), format!("DTSTAMP:{stamp}")];
     let times = time_lines(e, zone_name, None, Some(60));
     if let Some((s, end)) = &times {
         lines.push(s.clone());
@@ -1439,7 +1439,7 @@ mod tests {
             let e = sample(all_day);
             let text = write_event(&e, "Europe/Rome", "20261213T120000Z");
             assert!(text.starts_with("BEGIN:VCALENDAR\r\n"));
-            assert!(text.contains("PRODID:-//Cheip OS//Calendar//EN\r\n") && text.contains("DTSTAMP:20261213T120000Z\r\n"));
+            assert!(text.contains("PRODID:-//cheipOS//Calendar//EN\r\n") && text.contains("DTSTAMP:20261213T120000Z\r\n"));
             assert!(text.ends_with("\r\n"));
             for l in text.split_inclusive('\n') {
                 assert!(l.ends_with("\r\n"), "{l:?}");

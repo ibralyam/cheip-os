@@ -831,8 +831,8 @@ msgid "What the phone is doing, updated every few seconds"
 msgstr "Tevékenységnapló: phone · folyamatban, néhány másodpercenként frissül"
 
 #: shell/ui/main.slint:124 shell/ui/settings.slint:551 shell/ui/splash.slint:74
-msgid "Cheip OS"
-msgstr "Cheip OS"
+msgid "cheipOS"
+msgstr "cheipOS"
 
 #: shell/ui/main.slint:832
 msgid "Write an answer"
@@ -863,8 +863,8 @@ msgid "Powering off"
 msgstr "Kikapcsolás"
 
 #: shell/ui/main.slint:1091 shell/ui/screens.slint:2406 shell/ui/settings.slint:527
-msgid "Cheip OS "
-msgstr "Cheip OS "
+msgid "cheipOS "
+msgstr "cheipOS "
 
 #: shell/ui/main.slint:1091
 msgid " is ready"
@@ -2327,8 +2327,8 @@ msgid "Installed from the Linux repositories"
 msgstr "A Linux tárolókból telepítve"
 
 #: shell/ui/settings.slint:1030
-msgid "Part of Cheip OS"
-msgstr "A Cheip OS része"
+msgid "Part of cheipOS"
+msgstr "A cheipOS része"
 
 #: shell/ui/settings.slint:1031
 msgid "Version"
@@ -2507,8 +2507,8 @@ msgid "Changing language…"
 msgstr "Nyelv módosítása…"
 
 #: shell/ui/setup.slint:96
-msgid "Welcome to Cheip OS"
-msgstr "Üdvözlünk a Cheip OS-ben!"
+msgid "Welcome to cheipOS"
+msgstr "Üdvözlünk a cheipOS-ben!"
 
 #: shell/ui/setup.slint:102
 msgid "Let's set your time zone, the date and the time. It takes ten seconds."
@@ -2627,8 +2627,8 @@ msgid "Up to date"
 msgstr "Naprakész"
 
 #: shell/ui/store.slint:180
-msgid "Cheip OS checks for app updates every few hours"
-msgstr "A Cheip OS néhány óránként ellenőrzi az alkalmazásfrissítéseket."
+msgid "cheipOS checks for app updates every few hours"
+msgstr "A cheipOS néhány óránként ellenőrzi az alkalmazásfrissítéseket."
 
 #: shell/ui/store.slint:198 shell/src/controller.rs:148
 msgid "Store"
@@ -3471,8 +3471,8 @@ msgid "System and updates"
 msgstr "Rendszer és frissítések"
 
 #: shell/src/calendar.rs
-msgid "Updates of Cheip OS, Android"
-msgstr "Cheip OS- és Android-frissítések"
+msgid "Updates of cheipOS, Android"
+msgstr "cheipOS- és Android-frissítések"
 
 #: shell/src/calendar.rs
 msgid "App updates"
@@ -4051,8 +4051,8 @@ msgid "Pick a JPG or PNG picture"
 msgstr "Válassz JPG- vagy PNG-képet"
 
 #: apps/novagram/src/ui.rs:1385
-msgid "Voice messages play in Novagram on Cheip OS"
-msgstr "A hangüzenetek a Cheip OS-en futó Novagramban játszhatók le"
+msgid "Voice messages play in Novagram on cheipOS"
+msgstr "A hangüzenetek a cheipOS-en futó Novagramban játszhatók le"
 
 #: apps/novagram/src/ui.rs:1451
 msgid "The microphone recorded nothing"
@@ -4407,8 +4407,8 @@ msgid "Checking for updates"
 msgstr "Frissítések keresése"
 
 #: shell/src/ctl_appopts.rs:385
-msgid "Updating with Cheip OS"
-msgstr "Frissítés a Cheip OS-sel együtt"
+msgid "Updating with cheipOS"
+msgstr "Frissítés a cheipOS-sel együtt"
 
 #: shell/src/ctl_audio.rs:436
 msgid "No stations found. Check the connection"
@@ -4723,8 +4723,8 @@ msgid "%1 of %2 on"
 msgstr "%1 / %2 aktív"
 
 #: shell/src/ctl_settings.rs:400
-msgid "Cheip OS is made with people who port it to their phones, build apps, translate and test. Thank you!"
-msgstr "A Cheip OS azok közreműködésével készül, akik saját telefonjukhoz igazítják a rendszert, alkalmazásokat fejlesztenek, fordítanak és tesztelnek. Köszönjük!"
+msgid "cheipOS is made with people who port it to their phones, build apps, translate and test. Thank you!"
+msgstr "A cheipOS azok közreműködésével készül, akik saját telefonjukhoz igazítják a rendszert, alkalmazásokat fejlesztenek, fordítanak és tesztelnek. Köszönjük!"
 
 #: shell/src/ctl_settings.rs:409
 msgid "The Network permission is off for Calendar in Settings > Apps"
@@ -5239,8 +5239,8 @@ msgid "USB repair access"
 msgstr "USB-hozzáférés javításhoz"
 
 #: shell/src/ctl_settings.rs:960
-msgid "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start"
-msgstr "Lehetővé teszi, hogy a Cheip OS fejlesztője saját kulcsával, USB-kábelen keresztül csatlakozzon a telefonhoz a javítás érdekében. A következő indítástól"
+msgid "Lets the cheipOS developer connect over the USB cable with his key, to fix this phone. From the next start"
+msgstr "Lehetővé teszi, hogy a cheipOS fejlesztője saját kulcsával, USB-kábelen keresztül csatlakozzon a telefonhoz a javítás érdekében. A következő indítástól"
 
 #: shell/src/ctl_settings.rs:970
 msgid "This device"
@@ -5271,8 +5271,8 @@ msgid "Software"
 msgstr "Szoftver"
 
 #: shell/src/ctl_settings.rs:978
-msgid "Cheip OS version"
-msgstr "Cheip OS verziója"
+msgid "cheipOS version"
+msgstr "cheipOS verziója"
 
 #: shell/src/ctl_settings.rs:980
 msgid "Kernel"
@@ -5315,8 +5315,8 @@ msgid "The Android system images"
 msgstr "Android-rendszerképfájlok"
 
 #: shell/src/ctl_settings.rs:1051 shell/src/ctl_settings.rs:1065
-msgid "Cheip OS, caches and app settings"
-msgstr "Cheip OS, gyorsítótárak és alkalmazásbeállítások"
+msgid "cheipOS, caches and app settings"
+msgstr "cheipOS, gyorsítótárak és alkalmazásbeállítások"
 
 #: shell/src/ctl_settings.rs:1058
 msgid "6 apps, the largest is WhatsApp (412.0 MB)"

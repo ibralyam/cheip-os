@@ -177,7 +177,7 @@ component UpdatesPage inherits Rectangle {
         y: 160px; height: root.height - 160px;
         icon: Icons.check;
         title: @tr("Up to date");
-        hint: @tr("Cheip OS checks for app updates every few hours");
+        hint: @tr("cheipOS checks for app updates every few hours");
     }
     if StoreG.updates.length > 0: Flickable {
         y: 160px; height: root.height - 160px;
@@ -345,7 +345,7 @@ export component StoreApp inherits Rectangle {
         viewport-height: 8px + StoreG.linux.length * 96px + 24px;
         for it[i] in StoreG.linux: AppRow { y: 8px + i * 96px; width: parent.width; item: it; }
     }
-    // System apps: made for this phone, updated with Cheip OS
+    // System apps: made for this phone, updated with cheipOS
     if !root.searching: Flickable {
         x: (2 - StoreG.tab) * root.cw; width: root.cw;
         animate x { duration: 340ms; easing: cubic-bezier(0.2, 0.9, 0.1, 1); }

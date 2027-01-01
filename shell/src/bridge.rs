@@ -88,7 +88,7 @@ fn icon_of(apk: &Path) -> Option<image::DynamicImage> {
 pub fn install(apk: &Path) -> Result<(), String> {
     let info = crate::apk::read(apk)?;
     if !valid(&info.package) {
-        return Err("This app has a name Cheip OS cannot use.".into());
+        return Err("This app has a name cheipOS cannot use.".into());
     }
     if !runs_here(&info.abis) {
         return Err("This app has no code for this phone's processor.".into());

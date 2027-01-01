@@ -1,15 +1,21 @@
 package org.cheipos.android;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
@@ -41,7 +47,6 @@ public class MainActivity extends Activity {
     private BroadcastReceiver receiver;
     private AppStage stage;
     private final Speaker speaker = new Speaker();
-    private Process events;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -54,6 +59,7 @@ public class MainActivity extends Activity {
         root.addView(stage);
         setContentView(root);
         listen();
+        permissions();
         getWindow().getInsetsController().hide(WindowInsets.Type.statusBars());
         // the size is known only after the first layout
         screen.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
@@ -93,7 +99,7 @@ public class MainActivity extends Activity {
             read(new DataInputStream(new BufferedInputStream(proc.getInputStream(), 1 << 20)), h);
             int code = proc.waitFor();
             errors.join(2000);
-            status("Cheip OS stopped (code " + code + "):\n" + lastLog);
+            status("cheipOS stopped (code " + code + "):\n" + lastLog);
         } catch (Exception e) {
             Log.e(TAG, "run", e);
             status(e.getMessage() + "\n" + lastLog);
@@ -117,17 +123,61 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** What broker.sh wants done at once, one line each. */
-    private void events() {
-        try {
-            events = Root.start("exec cat /data/local/cheipos/run/events");
-            BufferedReader r = new BufferedReader(new InputStreamReader(events.getInputStream()));
-            String l;
-            while ((l = r.readLine()) != null) {
-                if (l.startsWith("torch ")) torch(l.endsWith("1"));
+    /** What the shell asks of the phone: "cheip-event <what> <value>". */
+    private void event(String what, String value) {
+        if ("torch".equals(what)) {
+            torch("1".equals(value));
+        } else if ("brightness".equals(what)) {
+            runOnUiThread(() -> {
+                WindowManager.LayoutParams p = getWindow().getAttributes();
+                try {
+                    p.screenBrightness = Math.max(0.02f, Math.min(1f, Float.parseFloat(value)));
+                } catch (NumberFormatException e) {
+                    return;
+                }
+                getWindow().setAttributes(p);
+            });
+        }
+    }
+
+    /** The light sensor, for the shell's own brightness. */
+    private final SensorEventListener light = new SensorEventListener() {
+        private float sent = -1;
+
+        @Override public void onSensorChanged(SensorEvent e) {
+            float lux = e.values[0];
+            if (input == null || (sent >= 0 && Math.abs(lux - sent) <= Math.max(5f, sent / 5))) return;
+            sent = lux;
+            send("l " + Math.round(lux));
+        }
+
+        @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
+    };
+
+    @Override protected void onResume() {
+        super.onResume();
+        SensorManager sm = getSystemService(SensorManager.class);
+        Sensor s = sm.getDefaultSensor(Sensor.TYPE_LIGHT);
+        if (s != null) sm.registerListener(light, s, SensorManager.SENSOR_DELAY_NORMAL);
+        screen.invalidate();
+    }
+
+    @Override protected void onPause() {
+        getSystemService(SensorManager.class).unregisterListener(light);
+        super.onPause();
+    }
+
+    /** Ask for what the shell's Wi-Fi and Bluetooth pages need. */
+    private void permissions() {
+        String[] want = Build.VERSION.SDK_INT >= 31
+                ? new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN}
+                : new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
+        for (String p : want) {
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(want, 1);
+                return;
             }
-        } catch (IOException e) {
-            Log.w(TAG, "events", e);
         }
     }
 
@@ -160,10 +210,7 @@ public class MainActivity extends Activity {
             if (tag < 0) return;
             if (tag != 'F') throw new IOException("bad frame tag " + tag);
             // the sound pipe exists once the shell is up
-            if (first) {
-                speaker.start();
-                new Thread(this::events, "events").start();
-            }
+            if (first) speaker.start();
             first = false;
             in.readFully(head);
             ByteBuffer hb = ByteBuffer.wrap(head).order(java.nio.ByteOrder.LITTLE_ENDIAN);
@@ -201,7 +248,6 @@ public class MainActivity extends Activity {
         writer.shutdown();
         unregisterReceiver(receiver);
         speaker.stop();
-        if (events != null) events.destroy();
         stage.release();
         super.onDestroy();
     }
@@ -218,6 +264,11 @@ public class MainActivity extends Activity {
         String l;
         while ((l = r.readLine()) != null) {
             Log.i(TAG, l);
+            if (l.startsWith("cheip-event ")) {
+                String[] w = l.split(" ");
+                if (w.length == 3) event(w[1], w[2]);
+                continue;
+            }
             String all = lastLog + "\n" + l;
             lastLog = all.length() > 1500 ? all.substring(all.length() - 1500) : all;
         }

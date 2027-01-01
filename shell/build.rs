@@ -1,5 +1,5 @@
 fn main() {
-    // The Cheip OS version: the release workflow writes it into Cargo.toml;
+    // The cheipOS version: the release workflow writes it into Cargo.toml;
     // a build from the source tree (version 0.0.0 there) takes it from the
     // RELEASE file, so ports built from main show the real version
     let pkg = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();

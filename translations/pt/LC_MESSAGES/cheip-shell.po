@@ -831,8 +831,8 @@ msgid "What the phone is doing, updated every few seconds"
 msgstr "O que o phone está fazendo, atualizado a cada poucos segundos"
 
 #: shell/ui/main.slint:124 shell/ui/settings.slint:551 shell/ui/splash.slint:74
-msgid "Cheip OS"
-msgstr "Cheip OS"
+msgid "cheipOS"
+msgstr "cheipOS"
 
 #: shell/ui/main.slint:832
 msgid "Write an answer"
@@ -863,8 +863,8 @@ msgid "Powering off"
 msgstr "Desligando"
 
 #: shell/ui/main.slint:1091 shell/ui/screens.slint:2406 shell/ui/settings.slint:527
-msgid "Cheip OS "
-msgstr "Cheip OS "
+msgid "cheipOS "
+msgstr "cheipOS "
 
 #: shell/ui/main.slint:1091
 msgid " is ready"
@@ -2327,8 +2327,8 @@ msgid "Installed from the Linux repositories"
 msgstr "Instalado dos repositórios Linux"
 
 #: shell/ui/settings.slint:1030
-msgid "Part of Cheip OS"
-msgstr "Parte do Cheip OS"
+msgid "Part of cheipOS"
+msgstr "Parte do cheipOS"
 
 #: shell/ui/settings.slint:1031
 msgid "Version"
@@ -2507,8 +2507,8 @@ msgid "Changing language…"
 msgstr "Mudando o idioma…"
 
 #: shell/ui/setup.slint:96
-msgid "Welcome to Cheip OS"
-msgstr "Boas-vindas ao Cheip OS"
+msgid "Welcome to cheipOS"
+msgstr "Boas-vindas ao cheipOS"
 
 #: shell/ui/setup.slint:102
 msgid "Let's set your time zone, the date and the time. It takes ten seconds."
@@ -2627,8 +2627,8 @@ msgid "Up to date"
 msgstr "Atualizado"
 
 #: shell/ui/store.slint:180
-msgid "Cheip OS checks for app updates every few hours"
-msgstr "O Cheip OS verifica atualizações de apps a cada poucas horas"
+msgid "cheipOS checks for app updates every few hours"
+msgstr "O cheipOS verifica atualizações de apps a cada poucas horas"
 
 #: shell/ui/store.slint:198 shell/src/controller.rs:148
 msgid "Store"
@@ -3471,7 +3471,7 @@ msgid "System and updates"
 msgstr ""
 
 #: shell/src/calendar.rs
-msgid "Updates of Cheip OS, Android"
+msgid "Updates of cheipOS, Android"
 msgstr ""
 
 #: shell/src/calendar.rs
@@ -4051,8 +4051,8 @@ msgid "Pick a JPG or PNG picture"
 msgstr "Escolha uma imagem JPG ou PNG"
 
 #: apps/novagram/src/ui.rs:1385
-msgid "Voice messages play in Novagram on Cheip OS"
-msgstr "Mensagens de voz tocam no Novagram no Cheip OS"
+msgid "Voice messages play in Novagram on cheipOS"
+msgstr "Mensagens de voz tocam no Novagram no cheipOS"
 
 #: apps/novagram/src/ui.rs:1451
 msgid "The microphone recorded nothing"
@@ -4407,8 +4407,8 @@ msgid "Checking for updates"
 msgstr "Verificando atualizações"
 
 #: shell/src/ctl_appopts.rs:385
-msgid "Updating with Cheip OS"
-msgstr "Atualiza junto com o Cheip OS"
+msgid "Updating with cheipOS"
+msgstr "Atualiza junto com o cheipOS"
 
 #: shell/src/ctl_audio.rs:436
 msgid "No stations found. Check the connection"
@@ -4723,8 +4723,8 @@ msgid "%1 of %2 on"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:400
-msgid "Cheip OS is made with people who port it to their phones, build apps, translate and test. Thank you!"
-msgstr "O Cheip OS é feito com pessoas que o portam para seus celulares, criam apps, traduzem e testam. Obrigado!"
+msgid "cheipOS is made with people who port it to their phones, build apps, translate and test. Thank you!"
+msgstr "O cheipOS é feito com pessoas que o portam para seus celulares, criam apps, traduzem e testam. Obrigado!"
 
 #: shell/src/ctl_settings.rs:409
 msgid "The Network permission is off for Calendar in Settings > Apps"
@@ -5239,8 +5239,8 @@ msgid "USB repair access"
 msgstr "Acesso de reparo por USB"
 
 #: shell/src/ctl_settings.rs:960
-msgid "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start"
-msgstr "Permite que o desenvolvedor do Cheip OS se conecte pelo cabo USB com a chave dele, para consertar este celular. A partir do próximo início"
+msgid "Lets the cheipOS developer connect over the USB cable with his key, to fix this phone. From the next start"
+msgstr "Permite que o desenvolvedor do cheipOS se conecte pelo cabo USB com a chave dele, para consertar este celular. A partir do próximo início"
 
 #: shell/src/ctl_settings.rs:970
 msgid "This device"
@@ -5271,8 +5271,8 @@ msgid "Software"
 msgstr "Software"
 
 #: shell/src/ctl_settings.rs:978
-msgid "Cheip OS version"
-msgstr "Versão do Cheip OS"
+msgid "cheipOS version"
+msgstr "Versão do cheipOS"
 
 #: shell/src/ctl_settings.rs:980
 msgid "Kernel"
@@ -5315,7 +5315,7 @@ msgid "The Android system images"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:1051 shell/src/ctl_settings.rs:1065
-msgid "Cheip OS, caches and app settings"
+msgid "cheipOS, caches and app settings"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:1058

@@ -6,7 +6,7 @@ import android.os.Bundle;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 
-/** Sits on the display inside the Cheip OS window and starts an app there. */
+/** Sits on the display inside the cheipOS window and starts an app there. */
 public final class Open extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);

@@ -166,7 +166,7 @@ pub fn connect() {
                     }
                 });
             }
-            // a site wants files (upload): the Cheip OS picker, the answer
+            // a site wants files (upload): the cheipOS picker, the answer
             // goes back to the page
             if let Some(pk) = v.get("pick").cloned() {
                 let _ = slint::invoke_from_event_loop(move || {

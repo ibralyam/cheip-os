@@ -70,7 +70,7 @@ component LogApp inherits Rectangle {
 
 // Navigation key: Expressive round touch target, Android-style glyph
 component NavKey inherits Rectangle {
-    in property <int> kind; // 0 back, 1 home (Cheip OS cookie), 2 recents
+    in property <int> kind; // 0 back, 1 home (cheipOS cookie), 2 recents
     in property <color> tint;
     callback tap();
     // a wide bottom bar keeps the keys at their size, together
@@ -90,7 +90,7 @@ component NavKey inherits Rectangle {
         commands: "M 10.5 2.5 L 4.5 8 L 10.5 13.5";
         stroke: root.tint; stroke-width: 2.2px; stroke-line-cap: round; fill: transparent;
     }
-    // Home: the Cheip OS cookie; under the finger it fills in and turns a
+    // Home: the cheipOS cookie; under the finger it fills in and turns a
     // quarter turn, springing back on release
     if root.kind == 1: Rectangle {
         width: 22px; height: 22px;
@@ -121,7 +121,7 @@ component NavKey inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: @tr("Cheip OS");
+    title: @tr("cheipOS");
     preferred-width: 360px;
     preferred-height: 640px;
     background: Theme.surface;
@@ -848,7 +848,7 @@ export component AppWindow inherits Window {
         visible: root.awake && self.y > -root.height + 0.5px;
     }
 
-    // the Cheip OS picker, over any app (the browser asks for it)
+    // the cheipOS picker, over any app (the browser asks for it)
     PickSheet { width: root.width; height: root.height - root.kb-h; }
     ShareSheet { width: root.width; height: root.height; }
     // screenshot: a short white flash over everything
@@ -1088,7 +1088,7 @@ export component AppWindow inherits Window {
             Icon { x: (parent.width - 36px) / 2; y: 46px; d: Icons.restart-f; size: 36px; tint: Theme.on-primary-container; }
             Text {
                 y: 118px; width: parent.width; horizontal-alignment: center;
-                text: @tr("Cheip OS ") + Sys.update-version + @tr(" is ready");
+                text: @tr("cheipOS ") + Sys.update-version + @tr(" is ready");
                 color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500;
             }
             Text {

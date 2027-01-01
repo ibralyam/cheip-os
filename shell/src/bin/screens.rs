@@ -119,8 +119,8 @@ fn demo_home(home: &std::path::Path) {
     let _ = std::fs::remove_file(&cover);
     // PDF con testo, creato con MuPDF
     let page = home.join("page.txt");
-    std::fs::write(&page, "%%MediaBox 0 0 360 500\n%%Font F1 Helvetica\nBT /F1 26 Tf 30 430 Td (Cheip OS) Tj ET\nBT /F1 13 Tf 30 400 Td (Installation guide for MSM8x26 Lumias) Tj ET\nBT /F1 11 Tf 30 360 Td (1. Back up the eMMC in mass storage mode) Tj ET\nBT /F1 11 Tf 30 340 Td (2. Boot menu, BootShim, lk2nd) Tj ET\nBT /F1 11 Tf 30 320 Td (3. Write the Cheip OS image) Tj ET\n").unwrap();
-    sh("mutool", &["create", "-o", home.join("Documents/Cheip OS install guide.pdf").to_str().unwrap(), page.to_str().unwrap(), page.to_str().unwrap()]);
+    std::fs::write(&page, "%%MediaBox 0 0 360 500\n%%Font F1 Helvetica\nBT /F1 26 Tf 30 430 Td (cheipOS) Tj ET\nBT /F1 13 Tf 30 400 Td (Installation guide for MSM8x26 Lumias) Tj ET\nBT /F1 11 Tf 30 360 Td (1. Back up the eMMC in mass storage mode) Tj ET\nBT /F1 11 Tf 30 340 Td (2. Boot menu, BootShim, lk2nd) Tj ET\nBT /F1 11 Tf 30 320 Td (3. Write the cheipOS image) Tj ET\n").unwrap();
+    sh("mutool", &["create", "-o", home.join("Documents/cheipOS install guide.pdf").to_str().unwrap(), page.to_str().unwrap(), page.to_str().unwrap()]);
     sh("mutool", &["create", "-o", home.join("Downloads/lk2nd-notes.pdf").to_str().unwrap(), page.to_str().unwrap()]);
     let _ = std::fs::remove_file(&page);
     let docx = home.join("Documents/Client brief.docx");
@@ -751,7 +751,7 @@ fn main() {
         ctx.advance(1500);
         shell.invoke_unlock();
         ctx.advance(800);
-        ui.global::<cheip_shell::ShareG>().invoke_share("Cheip OS".into(), "https://github.com/cheipstudio-cmyk/cheip-os".into());
+        ui.global::<cheip_shell::ShareG>().invoke_share("cheipOS".into(), "https://github.com/cheipstudio-cmyk/cheip-os".into());
         ctx.advance(800);
         ctx.shot("share");
         return;
@@ -763,11 +763,11 @@ fn main() {
         ctx.advance(800);
         let t = |title: &str, host: &str| cheip_shell::WebTab { title: title.into(), url: format!("https://{host}/").into(), host: host.into() };
         let w = ui.global::<cheip_shell::WebG>();
-        w.set_tabs(slint::ModelRc::new(slint::VecModel::from(vec![t("Cheip OS", "cheipos.org"), t("Wikipedia, the free encyclopedia", "en.wikipedia.org"), t("DuckDuckGo", "duckduckgo.com")])));
+        w.set_tabs(slint::ModelRc::new(slint::VecModel::from(vec![t("cheipOS", "cheipos.org"), t("Wikipedia, the free encyclopedia", "en.wikipedia.org"), t("DuckDuckGo", "duckduckgo.com")])));
         w.set_cur(0);
         w.set_url("https://cheipos.org/".into());
         w.set_host("cheipos.org".into());
-        w.set_title("Cheip OS".into());
+        w.set_title("cheipOS".into());
         open("browser");
         ctx.advance(1200);
         ctx.shot("browser-bars");
@@ -1333,7 +1333,7 @@ fn main() {
             y.set_bat_time("About 9 h 40 min left".into());
             y.set_bat_current("Using 182 mA".into());
             y.set_bat_health("Not reported by this battery".into());
-            y.set_bat_cycles("3.4 since Cheip OS was installed".into());
+            y.set_bat_cycles("3.4 since cheipOS was installed".into());
             y.set_saver_auto(15); y.set_low_warn(15);
             y.set_cpu_clock("787 MHz now, top 787 MHz".into());
             y.set_gpu_clock("200 MHz now, top 320 MHz".into());
@@ -2211,7 +2211,7 @@ fn main() {
         w.set_progress(0.6);
         w.set_can_back(true);
         let t = |a: &str, h: &str| WebTab { title: a.into(), host: h.into(), url: format!("https://{h}/").into() };
-        w.set_tabs(slint::ModelRc::new(slint::VecModel::from(vec![t("Nokia Lumia 735", "en.wikipedia.org"), t("Cheip OS", "cheipstudio-cmyk.github.io"), t("Weather in Sesto Calende", "html.duckduckgo.com")])));
+        w.set_tabs(slint::ModelRc::new(slint::VecModel::from(vec![t("Nokia Lumia 735", "en.wikipedia.org"), t("cheipOS", "cheipstudio-cmyk.github.io"), t("Weather in Sesto Calende", "html.duckduckgo.com")])));
         w.set_cur(0);
         w.set_suggestions(slint::ModelRc::new(slint::VecModel::from(vec![
             WebTab { title: "lumia".into(), host: "Search".into(), url: "".into() },

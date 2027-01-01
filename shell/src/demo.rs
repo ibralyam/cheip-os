@@ -42,7 +42,7 @@ pub fn store() -> Store {
         events: vec![
             e("2026-11-03", "09:30", "Dentist"),
             e("2026-11-25", "18:00", "Groceries"),
-            e("2026-11-25", "23:00", "Cheip OS design review"),
+            e("2026-11-25", "23:00", "cheipOS design review"),
             e("2026-11-27", "10:00", "Ship build 0.3"),
         ],
         contacts: vec![
@@ -58,7 +58,7 @@ pub fn store() -> Store {
             call("+393401122334", ts(22, 16, 30), "out", 600),
         ],
         messages: vec![
-            m("+393331234567", "Trying Cheip OS on the Lumia tomorrow?", ts(25, 22, 30), false, true),
+            m("+393331234567", "Trying cheipOS on the Lumia tomorrow?", ts(25, 22, 30), false, true),
             m("+393331234567", "Yes, 0.3 has phone, browser and a media player", ts(25, 22, 33), true, true),
             m("+393331234567", "Great. I'll bring the 640 so we can test that too", ts(25, 22, 47), false, false),
             m("+393475567788", "Called you, call me back when you can", ts(25, 18, 41), false, false),
@@ -79,9 +79,9 @@ pub fn store() -> Store {
     })
 }
 
-pub const PAGE: &str = r#"<html><head><title>Cheip OS 0.3 is here</title></head><body>
+pub const PAGE: &str = r#"<html><head><title>cheipOS 0.3 is here</title></head><body>
 <nav><a href="/">Home</a></nav>
-<h1>Cheip OS 0.3: media, files and an English UI</h1>
+<h1>cheipOS 0.3: media, files and an English UI</h1>
 <p>The third release turns the Files app into a media hub: photo gallery, video player, music player with tags and covers, PDF and document viewers.</p>
 <h2>A browser that fits in a few MB</h2>
 <p>Instead of a full web engine, pages are reduced to native headings, text and links. On 1 GB of RAM that makes the difference.</p>

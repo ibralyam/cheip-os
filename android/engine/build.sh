@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the app engine: the APK that keeps the Android apps inside Cheip OS.
+# Builds the app engine: the APK that keeps the Android apps inside cheipOS.
 # It is Black's BlackBox (Apache-2.0, a NewBlackbox fork) at a fixed commit,
 # with our small app on top of its library. $1 = where to put engine.apk
 set -e
@@ -41,7 +41,7 @@ open(p, "w").write(s)
 P
 fi
 
-# apps start on the display inside the Cheip OS window
+# apps start on the display inside the cheipOS window
 cp "$here/java/org/cheipos/android/apps/Stage.java" $java/core/system/am/CheipStage.java
 sed -i 's/^package .*;/package top.niunaijun.blackbox.core.system.am;/; s/class Stage\b/class CheipStage/; s/\bStage()/CheipStage()/' $java/core/system/am/CheipStage.java
 f=$java/core/system/am/ActivityStack.java

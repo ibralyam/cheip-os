@@ -17,7 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The inside of the cage: a virtual display drawn in Cheip OS's own window.
+ * The inside of the cage: a virtual display drawn in cheipOS's own window.
  * Android apps are started on it, so they never take over the phone's screen.
  */
 @SuppressLint("ViewConstructor")
@@ -45,7 +45,7 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
         addView(surface, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
         LinearLayout bar = new LinearLayout(c);
         bar.addView(button("‹  Back", this::back), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
-        bar.addView(button("Cheip OS", home), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        bar.addView(button("cheipOS", home), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
         addView(bar, new LayoutParams(LayoutParams.MATCH_PARENT, Math.round(48 * getResources().getDisplayMetrics().density)));
     }
 

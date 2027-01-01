@@ -1,7 +1,7 @@
-//! Cheip OS shell for the Android app (rooted phones, chroot).
+//! cheipOS shell for the Android app (rooted phones, chroot).
 //! stdout: b'F', x, y, w, h (u32 LE), then w*h*4 bytes RGBA (changed area).
 //! stdin, one command per line: `t <0 down|1 move|2 up> <x> <y>` (pixels),
-//! `k <back|home|power|volup|voldown>`, `q`. End of stdin quits.
+//! `l <lux>`, `k <back|home|power|volup|voldown>`, `q`. End of stdin quits.
 //! Size from CHEIP_ANDROID_SIZE=WxH, scale from SLINT_SCALE_FACTOR.
 
 use std::io::{BufRead, Write};
@@ -135,6 +135,11 @@ impl Bridge {
                     _ => return true,
                 };
                 controller::on_key(key);
+            }
+            ["l", lux] => {
+                if let Ok(v) = lux.parse() {
+                    cheip_shell::host::set_light(v);
+                }
             }
             ["q"] => return false,
             _ => {}

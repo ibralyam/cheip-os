@@ -269,6 +269,19 @@ pub fn open_url(ui: &AppWindow, url: &str) {
 /// session in our compositor, then open `pkg`. Retries the launch until its
 /// window shows up: the first start of Android takes a while
 fn android_launch(socket: String, pkg: String) {
+    // on an Android phone the app shows it over us: ask once, wait for no
+    // window (asking again pulled the screen back, and left a blank one)
+    if crate::host::on() {
+        WAITING.set(None);
+        std::thread::spawn(move || {
+            let _ = std::process::Command::new("waydroid").args(["app", "launch", &pkg]).env("WAYLAND_DISPLAY", &socket).status();
+            let _ = slint::invoke_from_event_loop(|| {
+                WL.with(|w| w.borrow_mut().pending = None);
+                crate::controller::on_key(crate::keys::Key::Home);
+            });
+        });
+        return;
+    }
     std::thread::spawn(move || {
         ensure_android();
         // first start of the day: Android boots in one to four minutes; the
@@ -1048,7 +1061,7 @@ fn trim_background_apps() {
 
 /// Start an outside app on the shell's Wayland socket; its stderr goes to
 /// /run/cheip-app-<app>.log, its processes are remembered for closing
-/// Folders of Cheip OS' own apps that an app from the Store has no business
+/// Folders of cheipOS' own apps that an app from the Store has no business
 /// reading: preferences and the vault, mail, the Telegram session, the
 /// browser's cookies and history
 fn private_dirs() -> Vec<std::path::PathBuf> {
@@ -1093,7 +1106,7 @@ fn sandbox_args(keep: &str) -> Option<Vec<String>> {
         // its own namespaces and /proc: that has to work inside ours
         let nested = plain && run(&["bwrap", "--unshare-all", "--dev-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "true"]);
         eprintln!(
-            "wayland: Cheip OS' own data is {} Store apps, {} the browser",
+            "wayland: cheipOS' own data is {} Store apps, {} the browser",
             if plain { "hidden from" } else { "open to (no bubblewrap here)" },
             if nested { "hidden from" } else { "open to" }
         );
@@ -1290,7 +1303,7 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
     if packaged(app) {
         c.env_remove("SLINT_BACKEND").env_remove("SLINT_SCALE_FACTOR").env_remove("SLINT_KMS_ROTATION").env_remove("CHEIP_RENDERER");
     }
-    // open and save with the Cheip OS picker (system/portal), not GTK's own
+    // open and save with the cheipOS picker (system/portal), not GTK's own
     // desktop dialog; only when the portal is there, else GTK's dialog stays
     if app != "browser" && std::path::Path::new("/usr/share/xdg-desktop-portal/portals/cheip.portal").exists() && std::path::Path::new("/usr/libexec/xdg-desktop-portal").exists() {
         c.env("GDK_DEBUG", "portals").env("XDG_CURRENT_DESKTOP", "cheip");
