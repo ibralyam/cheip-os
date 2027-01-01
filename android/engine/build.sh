@@ -49,6 +49,14 @@ grep -q 'BlackBoxCore.getContext().startActivity(shadow);' $f
 sed -i 's/BlackBoxCore.getContext().startActivity(shadow);/BlackBoxCore.getContext().startActivity(shadow, CheipStage.options(BlackBoxCore.getContext()));/' $f
 sed -i -E 's/<activity([[:space:]]|$)/<activity android:allowEmbedded="true"\1/' Bcore/src/main/AndroidManifest.xml
 
+# the package installer hook, as a class inside the package manager proxy
+f=$java/fake/service/IPackageManagerProxy.java
+[ "$(grep -v '^[[:space:]]*$' $f | tail -1)" = '}' ]
+last=$(grep -n '^}' $f | tail -1 | cut -d: -f1)
+sed -i "${last}d" $f
+cat "$here/patches/InstallerHook.java" >> $f
+echo '}' >> $f
+
 rm -rf app/src app/build.gradle app/libs
 cp "$here/app.gradle" app/build.gradle
 [ -z "$ENGINE_TEST" ] || sed -i "s/abiFilters 'arm64-v8a'/abiFilters 'x86_64'/" app/build.gradle
