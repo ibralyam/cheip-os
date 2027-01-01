@@ -27,7 +27,8 @@ echo '--- problems'
 grep -E 'FATAL|AndroidRuntime|SecurityException|Permission Denial|ActivityTaskManager: |Open|ActivityStack|Fatal signal|has died' "$out/logcat.txt" | head -150
 echo '--- crashes inside apps'
 # warnings and errors of the engine's own processes, stacks included
-for p in $(grep -E 'android\.apps(:[a-z0-9]+)?' "$out/logcat.txt" | awk '{print $3}' | sort -u | head -8); do
+for p in $(grep -oE 'Start proc [0-9]+:org\.cheipos\.android\.apps' "$out/logcat.txt" | grep -oE '[0-9]+' | sort -u | head -8); do
   echo "--- pid $p"
-  awk -v p="$p" '$3 == p && ($5 == "E" || $5 == "W") && !/hidden method/' "$out/logcat.txt" | cut -c32-330 | head -90
+  awk -v p="$p" '$3 == p && !/hidden method|OpenGL|Davey/' "$out/logcat.txt" |
+    grep -E -A45 'SecurityException|FATAL|ACRA|does not belong|Fatal signal' | cut -c32-330 | head -120
 done
