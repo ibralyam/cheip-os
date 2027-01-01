@@ -22,7 +22,7 @@ sed -i 's/^package .*;/package top.niunaijun.blackbox.core.system.am;/; s/class 
 f=$java/core/system/am/ActivityStack.java
 grep -q 'BlackBoxCore.getContext().startActivity(shadow);' $f
 sed -i 's/BlackBoxCore.getContext().startActivity(shadow);/BlackBoxCore.getContext().startActivity(shadow, CheipStage.options(BlackBoxCore.getContext()));/' $f
-sed -i 's/<activity$/<activity android:allowEmbedded="true"/; s/<activity /<activity android:allowEmbedded="true" /' Bcore/src/main/AndroidManifest.xml
+sed -i -E 's/<activity([[:space:]]|$)/<activity android:allowEmbedded="true"\1/' Bcore/src/main/AndroidManifest.xml
 
 rm -rf app/src app/build.gradle app/libs
 cp "$here/app.gradle" app/build.gradle
