@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No launcher icon: only Cheip OS (through root) talks to this app. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:name=".App" android:label="Cheip OS apps" android:allowBackup="false">
+        <activity android:name=".Open" android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:allowEmbedded="true" android:launchMode="singleTask"
+            android:taskAffinity="org.cheipos.android.apps.stage"
+            android:theme="@android:style/Theme.Black.NoTitleBar" />
+        <provider android:name=".Control" android:exported="true"
+            android:authorities="org.cheipos.android.apps.control" />
+    </application>
+</manifest>

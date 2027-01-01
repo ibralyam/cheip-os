@@ -17,8 +17,6 @@ in_root() { chroot "$ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "$
 
 # Android package names only
 pkg_ok() { case "$1" in ''|-*|*[!A-Za-z0-9._]*) return 1 ;; esac; }
-third_party() { pm list packages --user $U -3 2>/dev/null | grep -qx "package:$1"; }
-
 log() {
 	echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG"
 	# where the user can find it and send it
@@ -30,45 +28,46 @@ tell() {
 	am broadcast -a "org.cheipos.android.$a" -p org.cheipos.android "$@" >/dev/null 2>&1
 }
 
-# The cage: an Android profile of its own. Its apps have their own data,
-# apart from the phone's. Falls back to the main user (0) if the phone refuses.
-cage() {
-	u=$(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9]*\):CheipOS:.*/\1/p' | head -n 1)
-	if [ -z "$u" ]; then
-		o=$(pm create-user --profileOf 0 --managed CheipOS 2>&1)
-		u=$(echo "$o" | sed -n 's/^Success: created user id \([0-9]*\).*/\1/p')
-		[ -z "$u" ] && log "no separate profile: $o"
-	fi
-	if [ -n "$u" ]; then
-		am start-user -w "$u" >/dev/null 2>&1
-		settings put --user "$u" secure user_setup_complete 1 >/dev/null 2>&1
-	fi
-	echo "${u:-0}"
+# The engine: an app without root that keeps the Android apps inside itself.
+# They are not installed on the phone.
+ENGINE=org.cheipos.android.apps
+C=content://$ENGINE.control
+engine() {
+	v=$(cat "$APP/version" 2>/dev/null)
+	[ "$v" = "$(cat "$STATE/engine.version" 2>/dev/null)" ] && pm path $ENGINE >/dev/null 2>&1 && return 0
+	f=/data/local/tmp/cheipos-engine.apk
+	cp "$APP/engine.apk" $f && chmod 644 $f || return 1
+	X=
+	[ "$(getprop ro.build.version.sdk)" -ge 34 ] 2>/dev/null && X=--bypass-low-target-sdk-block
+	o=$(pm install -r -g $X $f 2>&1)
+	rm -f $f
+	log "engine: $o"
+	case "$o" in *Success*) ;; *) return 1 ;; esac
+	appops set $ENGINE MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1
+	echo "$v" > "$STATE/engine.version"
 }
-# never removed from here: this app and the root managers
-protected() {
-	case "$1" in org.cheipos.android|me.weishu.kernelsu*|com.rifsxd.ksunext|com.topjohnwu.magisk|me.bmax.apatch) return 0 ;; esac
-	return 1
-}
+apps() { content read --uri $C/apps 2>/dev/null; }
+ask() { content call --uri $C --method "$@" 2>&1; }
 
-# the launchers of the user's Android apps, from the list the app writes
+# the launchers of the apps inside the engine
 sync_apps() {
-	[ -f "$APP/apps.tsv" ] || return 0
 	g mkdir -p "$APPS" "$ICONS"
+	apps > "$STATE/apps.tsv"
 	tab=$(printf '\t')
 	keep=" "
-	while IFS="$tab" read -r p label; do
+	while IFS="$tab" read -r p code label; do
 		pkg_ok "$p" || continue
 		keep="$keep$p "
-		[ -f "$APP/icons/$p.png" ] && g tee "$ICONS/$p.png" < "$APP/icons/$p.png" >/dev/null
+		content read --uri $C/icon/$p 2>/dev/null | g tee "$ICONS/$p.png" >/dev/null
 		printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\n' "$label" "$ICONS/$p.png" |
 			g tee "$APPS/waydroid.$p.desktop" >/dev/null
-	done < "$APP/apps.tsv"
+	done < "$STATE/apps.tsv"
 	for f in $(g ls "$APPS" 2>/dev/null); do
 		case "$f" in waydroid.*.desktop) p=${f#waydroid.}; p=${p%.desktop} ;; *) continue ;; esac
 		case "$keep" in *" $p "*) ;; *) g rm -f "$APPS/$f" ;; esac
 	done
 }
+has() { pkg_ok "$1" && apps | cut -f1 | grep -qxF "$1"; }
 
 launch() {
 	# the shell asks again every 12 s while it waits for its own window:
@@ -77,20 +76,16 @@ launch() {
 	last=$(cat "$ROOT$Q/last-$1" 2>/dev/null || echo 0)
 	echo "$now" > "$ROOT$Q/last-$1"
 	[ $((now - last)) -lt 16 ] && return 0
-	pm path --user $U "$1" >/dev/null 2>&1 || return 1
+	has "$1" || return 1
 	# the app draws it inside its own window
 	tell OPEN --es pkg "$1"
 }
 
 install_apk() {
-	# through a real file: the package manager reads it like an adb install
-	f=/data/local/tmp/cheipos-$$-$(date +%s).apk
-	g cat "$1" > "$f" 2>/dev/null || { log "install: cannot read $1"; rm -f "$f"; return 1; }
-	chmod 644 "$f"
-	o=$(pm install -r -d --user $U "$f" 2>&1)
-	rm -f "$f"
+	g cat "$1" | content write --uri $C/apk || { log "install: cannot copy $1"; return 1; }
+	o=$(ask install)
 	log "install $1: $o"
-	case "$o" in *Success*) tell SYNC ;; *) return 1 ;; esac
+	case "$o" in *result=done*) sync_apps ;; *) return 1 ;; esac
 }
 
 linux() {
@@ -120,15 +115,25 @@ linux() {
 	esac
 }
 
-# Android is the phone itself: nothing here may stop, freeze or disable
-# its apps, whatever the shell does for its own Waydroid
+# Android itself is the phone: nothing here may stop, freeze or disable it,
+# whatever the shell does for its own Waydroid
 android() {
 	case "$1" in
 		start|stop|setup|booted|unfreeze|freeze|slim|ime|du|force-stop) return 0 ;;
-		pkgs) pm list packages --user $U --show-versioncode -3 2>/dev/null ;;
-		has) pkg_ok "$2" && pm path --user $U "$2" >/dev/null 2>&1 ;;
-		uninstall) pkg_ok "$2" && third_party "$2" && ! protected "$2" && pm uninstall --user $U "$2" 2>&1 | grep -q Success && tell SYNC ;;
-		share) pkg_ok "$2" && [ -n "$3" ] && am start --user $U -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "$3" -p "$2" >/dev/null 2>&1 ;;
+		pkgs) apps | while IFS="$(printf '\t')" read -r p code label; do echo "package:$p versionCode:$code"; done ;;
+		has) has "$2" ;;
+		uninstall) has "$2" && ask uninstall --arg "$2" | grep -q result=done && sync_apps ;;
+		*) return 1 ;;
+	esac
+}
+
+# the phone's radios
+onoff() { case "$2" in on) $1 enable ;; off) $1 disable ;; *) return 1 ;; esac; }
+radio() {
+	case "$1 $2" in
+		"wifi ") cmd wifi status 2>/dev/null | grep -q "Wifi is enabled" && echo enabled || echo disabled ;;
+		"wifi "*) onoff "svc wifi" "$2" ;;
+		"wwan "*) onoff "svc data" "$2" ;;
 		*) return 1 ;;
 	esac
 }
@@ -137,6 +142,9 @@ run() {
 	case "$1" in
 		android) shift; android "$@" ;;
 		linux) linux "$2" "$3" ;;
+		nmcli) [ "$2" = radio ] && radio "$3" "$4" ;;
+		bt) onoff "svc bluetooth" "$2" ;;
+		airplane) onoff "cmd connectivity airplane-mode" "$2" ;;
 		waydroid)
 			case "$2 $3" in
 				"app install") install_apk "$4" ;;
@@ -169,17 +177,16 @@ handle() {
 }
 
 log "broker starting"
-U=$(cage)
-echo "$U" > "$APP/cage"
-chmod 644 "$APP/cage"
-log "cage: Android user $U"
-sync_apps
-tell SYNC
-seen=
-( while kill -0 $$ 2>/dev/null; do
-	s=$(cat "$APP/apps.stamp" 2>/dev/null)
-	[ "$s" != "$seen" ] && { sync_apps; seen=$s; }
-	sleep 4
+if engine; then sync_apps; else log "engine not installed: no Android apps"; fi
+# the shell switches the torch by writing its LED: the app does the real one
+( seen=0
+while kill -0 $$ 2>/dev/null; do
+	t=$(g cat /sys/class/leds/torch/brightness 2>/dev/null)
+	if [ -n "$t" ] && [ "$t" != "$seen" ]; then
+		seen=$t
+		[ "$t" = 0 ] && tell TORCH --ez on false || tell TORCH --ez on true
+	fi
+	sleep 1
 done ) &
 exec 9<>"$ROOT$Q/fifo"
 while read -r id <&9; do

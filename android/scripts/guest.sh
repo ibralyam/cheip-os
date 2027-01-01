@@ -14,7 +14,7 @@ if [ "$name" = doas ]; then
 	[ "$1" = /usr/libexec/cheip/cheip-helper ] || exit 1
 	shift
 else
-	set -- waydroid "$@"
+	set -- "$name" "$@"
 fi
 d=$(mktemp -d "$Q/in/r.XXXXXX") || exit 1
 n=0

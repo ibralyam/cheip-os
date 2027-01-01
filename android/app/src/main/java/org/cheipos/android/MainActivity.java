@@ -2,7 +2,6 @@ package org.cheipos.android;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -11,6 +10,9 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -35,19 +37,16 @@ public class MainActivity extends Activity {
     private volatile OutputStream input;
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private volatile String lastLog = "";
-    private final ExecutorService lister = Executors.newSingleThreadExecutor();
     private static final String OPEN = "org.cheipos.android.OPEN";
-    private static final String SYNC = "org.cheipos.android.SYNC";
+    private static final String TORCH = "org.cheipos.android.TORCH";
     private BroadcastReceiver receiver;
     private AppStage stage;
-    private AppList apps;
     private final Speaker speaker = new Speaker();
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         screen = new Screen(this);
-        apps = new AppList(this);
         stage = new AppStage(this, this::leaveStage);
         stage.setVisibility(View.GONE);
         FrameLayout root = new FrameLayout(this);
@@ -75,7 +74,7 @@ public class MainActivity extends Activity {
                 return;
             }
             File dir = getFilesDir();
-            for (String n : new String[] {"install.sh", "start.sh", "broker.sh", "guest.sh", "session.sh", "version"}) copy(n, new File(dir, n));
+            for (String n : new String[] {"install.sh", "start.sh", "broker.sh", "guest.sh", "session.sh", "engine.apk", "version"}) copy(n, new File(dir, n));
             // the big rootfs is unpacked only when the version changed
             if (su("cmp -s " + q(new File(dir, "version")) + " /data/local/cheipos/version") != 0) {
                 status("Installing (takes minutes)…");
@@ -88,8 +87,6 @@ public class MainActivity extends Activity {
                 }
             }
             status("Starting…");
-            // a profile from an earlier run; broker.sh asks again once it is up
-            apps.write();
             proc = new ProcessBuilder("su", "-c", "sh " + q(new File(dir, "start.sh")) + " " + W + " " + h).start();
             input = proc.getOutputStream();
             Thread errors = drain(proc.getErrorStream());
@@ -103,26 +100,36 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** broker.sh asks: show an app of the cage, or list the apps again. */
+    /** broker.sh asks: show an app of the engine, or switch the torch. */
     private void listen() {
         receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 String pkg = i.getStringExtra("pkg");
-                if (OPEN.equals(i.getAction()) && pkg != null) {
-                    ComponentName a = apps.activity(pkg);
-                    if (a != null) stage.open(apps.cage(), a.flattenToString());
-                } else if (SYNC.equals(i.getAction())) {
-                    lister.execute(apps::write);
-                }
+                if (OPEN.equals(i.getAction()) && pkg != null) stage.open(pkg);
+                else if (TORCH.equals(i.getAction())) torch(i.getBooleanExtra("on", false));
             }
         };
         IntentFilter f = new IntentFilter(OPEN);
-        f.addAction(SYNC);
+        f.addAction(TORCH);
         // only a sender with DUMP (root, shell, the system) is heard
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(receiver, f, "android.permission.DUMP", null, Context.RECEIVER_EXPORTED);
         } else {
             registerReceiver(receiver, f, "android.permission.DUMP", null);
+        }
+    }
+
+    private void torch(boolean on) {
+        CameraManager cm = getSystemService(CameraManager.class);
+        try {
+            for (String id : cm.getCameraIdList()) {
+                if (Boolean.TRUE.equals(cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) {
+                    cm.setTorchMode(id, on);
+                    return;
+                }
+            }
+        } catch (CameraAccessException | IllegalArgumentException e) {
+            Log.w(TAG, "torch", e);
         }
     }
 
@@ -178,7 +185,6 @@ public class MainActivity extends Activity {
         send("q");
         writer.shutdown();
         unregisterReceiver(receiver);
-        lister.shutdown();
         speaker.stop();
         stage.release();
         super.onDestroy();

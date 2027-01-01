@@ -56,6 +56,15 @@ cp "$APP/guest.sh" $ROOT/usr/local/bin/cheip-guest
 chmod 755 $ROOT/usr/local/bin/cheip-guest
 ln -sf cheip-guest $ROOT/usr/local/bin/waydroid
 ln -sf cheip-guest $ROOT/usr/local/bin/doas
+ln -sf cheip-guest $ROOT/usr/local/bin/nmcli
+# a stand-in torch LED (see broker.sh): the real /sys stays read by nobody else
+if [ -d $ROOT/sys/class/leds ]; then
+	mount -t tmpfs -o mode=755 tmpfs $ROOT/sys/class/leds
+	mkdir $ROOT/sys/class/leds/torch
+	echo 1 > $ROOT/sys/class/leds/torch/max_brightness
+	echo 0 > $ROOT/sys/class/leds/torch/brightness
+	chown $UIDN:$UIDN $ROOT/sys/class/leds/torch/brightness
+fi
 # what the shell checks before it offers Android apps
 touch $ROOT/var/lib/waydroid/waydroid.cfg $ROOT/var/lib/waydroid/images/system.img
 Q=$ROOT/run/cheip-broker

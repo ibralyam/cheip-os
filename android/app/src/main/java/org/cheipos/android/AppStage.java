@@ -59,10 +59,10 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
         return t;
     }
 
-    /** Shows the stage and starts the app (a component name) of an Android user. */
-    void open(int user, String component) {
+    /** Shows the stage and opens an app of the engine on its display. */
+    void open(String pkg) {
         setVisibility(VISIBLE);
-        waiting = "am start --user " + user + " -f 0x10008000 -n " + Root.quote(component) + " --display ";
+        waiting = "am start -n org.cheipos.android.apps/.Open --es pkg " + Root.quote(pkg) + " --display ";
         if (ready) launch();
     }
 
