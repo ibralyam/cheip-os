@@ -29,7 +29,6 @@ cp "$here/app.gradle" app/build.gradle
 mkdir -p app/src/main
 cp "$here/AndroidManifest.xml" app/src/main/
 cp -r "$here/java" app/src/main/java
-rm app/src/main/java/org/cheipos/android/apps/Stage.java
 sed -i "/blackbox-gallery-stub/d" settings.gradle
 # their mirrors in China fail from CI: Google, Maven Central and JitPack are enough
 sed -i '/maven.aliyun.com/d' settings.gradle build.gradle
