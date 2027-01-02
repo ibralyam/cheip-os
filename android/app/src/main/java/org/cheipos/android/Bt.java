@@ -33,7 +33,7 @@ public final class Bt extends ContentProvider {
         if (Binder.getCallingUid() != 0) throw new SecurityException("root only");
         List<String> p = uri.getPathSegments();
         String cmd = p.isEmpty() ? "" : p.get(0);
-        String arg = p.size() > 1 ? p.get(1) : "";
+        String arg = String.join("/", p.subList(Math.min(1, p.size()), p.size()));
         long caller = Binder.clearCallingIdentity();
         try {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
@@ -57,6 +57,16 @@ public final class Bt extends ContentProvider {
         if (a == null) return "";
         StringBuilder out = new StringBuilder();
         MainActivity ui = MainActivity.current;
+        if (cmd.equals("sms")) {
+            if (ui == null || !ui.allowed("android.permission.SEND_SMS")) return "";
+            String[] to = arg.split("/");
+            return sms(text(to[0]), text(to[1]));
+        }
+        if (cmd.equals("gps")) {
+            if (ui == null || !ui.allowed("android.permission.ACCESS_COARSE_LOCATION",
+                    "android.permission.ACCESS_FINE_LOCATION")) return "";
+            return gps();
+        }
         if (!cmd.equals("wifi") && android.os.Build.VERSION.SDK_INT >= 31) {
             if (ui == null || !ui.allowed("android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN",
                     "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION")) return "";
@@ -112,6 +122,32 @@ public final class Bt extends ContentProvider {
             default:
         }
         return out.toString();
+    }
+
+    private static String text(String b64) {
+        return new String(android.util.Base64.decode(b64, android.util.Base64.URL_SAFE), StandardCharsets.UTF_8);
+    }
+
+    @SuppressWarnings("deprecation")
+    private String sms(String number, String body) {
+        android.telephony.SmsManager m = android.telephony.SmsManager.getDefault();
+        m.sendMultipartTextMessage(number, null, m.divideMessage(body), null, null);
+        return "ok";
+    }
+
+    /** The newest fix Android has, and a fresh one asked for next time. */
+    private String gps() {
+        android.location.LocationManager m = getContext().getSystemService(android.location.LocationManager.class);
+        android.location.Location best = null;
+        for (String p : m.getProviders(true)) {
+            android.location.Location l = m.getLastKnownLocation(p);
+            if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+        }
+        if (m.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)) {
+            m.getCurrentLocation(android.location.LocationManager.GPS_PROVIDER, null, getContext().getMainExecutor(), l -> { });
+        }
+        return best == null ? "" : "modem.location.gps.latitude : " + best.getLatitude()
+                + "\nmodem.location.gps.longitude : " + best.getLongitude() + "\n";
     }
 
     private static void line(StringBuilder out, String address, String name) {

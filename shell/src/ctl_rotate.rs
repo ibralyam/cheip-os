@@ -156,10 +156,6 @@ fn start_sensor() {
     if RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
-    if crate::host::on() {
-        follow_host();
-        return;
-    }
     std::thread::spawn(|| {
         // the driver is a module: at boot it can show up after the shell;
         // a DSP's sensors (iio-sensor-proxy) take longer still
@@ -216,26 +212,16 @@ fn start_sensor() {
     });
 }
 
-/// The phone's accelerometer, sent by the app around the shell
-fn follow_host() {
-    crate::host::send("accel 1");
-    std::thread::spawn(|| {
-        let (mut last, mut same) = (None, 0);
-        while RUNNING.load(Ordering::SeqCst) {
-            std::thread::sleep(std::time::Duration::from_millis(200));
-            if let Some([x, y, z]) = crate::host::accel() {
-                settle(orientation(x, y, z, true), &mut last, &mut same);
-            }
-        }
-    });
-}
-
 fn stop_sensor() {
-    if crate::host::on() && RUNNING.load(Ordering::SeqCst) {
-        crate::host::send("accel 0");
-    }
     RUNNING.store(false, Ordering::SeqCst);
     WANTED.store(0, Ordering::Relaxed);
+}
+
+/// How the Android phone around the shell is turned (its sensor with its own
+/// auto-rotate, or its locked orientation)
+pub fn host_orientation(ui: &AppWindow, deg: u32) {
+    WANTED.store(deg, Ordering::Relaxed);
+    turn(ui, deg);
 }
 
 /// Turn the screen to `deg` with the animation
@@ -319,7 +305,7 @@ fn tick() {
             TIMER.with(|t| *t.borrow_mut() = None);
         }
     }
-    let want = if !ok { 0 } else if manual != u32::MAX { manual } else if on { held } else { 0 };
+    let want = if !ok { 0 } else if manual != u32::MAX { manual } else if on || crate::host::on() { held } else { 0 };
     turn(&ui, want);
 }
 
@@ -337,7 +323,7 @@ pub fn rotate_by_hand(ui: &AppWindow) {
 /// comes back after it. Once the phone is held that way the sensor goes on. A
 /// tablet has room for it either way
 pub fn full_screen(ui: &AppWindow, on: bool) {
-    if on == (current() != 0) || ui.global::<Sys>().get_dev() == "tablet" {
+    if on == (current() % 180 != 0) || ui.global::<Sys>().get_dev() == "tablet" {
         return;
     }
     let side = if WANTED.load(Ordering::Relaxed) == 270 { 270 } else { 90 };
@@ -373,6 +359,10 @@ pub fn set(ui: &AppWindow, on: bool) {
 
 /// At start and on change: the sensor runs only while auto-rotate is on
 pub fn apply(ui: &AppWindow, on: bool) {
+    // an Android phone decides its own orientation (host_orientation)
+    if crate::host::on() {
+        return;
+    }
     if on {
         start_sensor();
     } else {

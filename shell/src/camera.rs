@@ -78,7 +78,9 @@ impl CamInfo {
     /// Rear lenses by what they are, as a zoom label
     pub fn lens_label(&self) -> &'static str {
         match self.model.as_str() {
-            "s5k3m3" => "0.5×",
+            "s5k3m3" | "ultra" => "0.5×",
+            "macro" => "Macro",
+            "tele" => "2×",
             _ => "1×",
         }
     }
@@ -94,6 +96,16 @@ impl CamInfo {
 pub fn list() -> Vec<CamInfo> {
     // the app around the shell has the phone's cameras
     if crate::host::on() {
+        let all = crate::host::cameras();
+        if !all.is_empty() {
+            return all
+                .into_iter()
+                .map(|(id, front, rotation, model, mp)| {
+                    let id = format!("host:{id}");
+                    CamInfo { dev: Some(id.clone()), id, front, rotation, model, max: (mp * 1000, 1000), focus_dev: None }
+                })
+                .collect();
+        }
         return [(false, 90), (true, 270)]
             .into_iter()
             .map(|(front, rotation)| {
@@ -398,7 +410,7 @@ pub fn new_path(dir: &str, prefix: &str, ext: &str) -> PathBuf {
 /// The newest photo or video the camera saved, for the thumbnail
 pub fn latest() -> Option<PathBuf> {
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
-    for (dir, pre) in [("Pictures", "IMG_"), ("Videos", "VID_")] {
+    for (dir, pre) in [("Pictures", "IMG_"), ("Videos", "VID_"), ("Movies", "VID_")] {
         let Ok(rd) = std::fs::read_dir(crate::files::home().join(dir)) else { continue };
         for e in rd.flatten() {
             if !e.file_name().to_string_lossy().starts_with(pre) {

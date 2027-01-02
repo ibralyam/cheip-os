@@ -64,13 +64,11 @@ Phone report of 2027-01-02 (one rooted phone, KernelSU):
 
 ## Tested on a phone (SM-A528B, Android 16, 2027-01-02)
 
-Works: general use, camera photos, front and rear video recording, Bluetooth search, browser, Android apps, cheipOS memory on the recent apps screen.
+Works: volume panel, light, accelerometer, display size, the three sound modes, SIM and mobile data, microphone, video recording (played from Files).
 
-Failed in that test, changed since and not yet retested: recorded videos did not open, a Large display size stopped cheipOS, the phone's bars and panels showed over cheipOS, Back under an Android app, SIM not detected, memory missing from the home widget.
+Changed after that test, not yet tested: ultrawide and macro lenses, opening and swiping captures from the camera, cheipOS gestures in place of Android's (gesture phones; Android's work on cheipOS's home screen), holding power for cheipOS's menu, boot and screen in all four orientations, boot art, memory widget, bars under Android apps, Wi-Fi list, calls, SMS and GPS.
 
-Still open: only one Wi-Fi network listed. The charging animation is Android's and still shows. No calls, messages or GPS. The microphone is not verified.
-
-While cheipOS is in front, holding the power button does not open Android's power menu; the setting is put back on leaving.
+Known limits: calls use the phone's own call screen. Only SMS that arrive after the first start are shown, and none are deleted from Android. Android apps inside cheipOS do not turn with the phone.
 
 The package is now `io.github.ibralyam.cheipos`. Uninstall the old `org.cheipos.android` app first.
 

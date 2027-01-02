@@ -14,6 +14,12 @@ import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
+import java.util.Set;
+import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
+import java.util.Arrays;
+import android.util.SizeF;
 import android.util.Size;
 import android.view.Surface;
 
@@ -54,32 +60,80 @@ final class Cam {
         handler = new Handler(t.getLooper());
     }
 
-    void preview(boolean front) { handler.post(() -> open(front, false, null)); }
+    void preview(String id) { handler.post(() -> open(id, false, null)); }
 
-    void record(boolean front) { handler.post(() -> open(front, true, null)); }
+    void record(String id) { handler.post(() -> open(id, true, null)); }
 
     /** A full-size photo; the camera closes after it. */
-    void photo(boolean front, boolean flash) { handler.post(() -> open(front, false, flash)); }
+    void photo(String id, boolean flash) { handler.post(() -> open(id, false, flash)); }
 
     void stop() { handler.post(this::close); }
 
-    private String find(CameraManager m, boolean front) throws CameraAccessException {
-        int want = front ? CameraCharacteristics.LENS_FACING_FRONT : CameraCharacteristics.LENS_FACING_BACK;
-        for (String id : m.getCameraIdList()) {
-            Integer f = m.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING);
-            if (f != null && f == want) return id;
+    /**
+     * The shell's lines "c id front rotation lens megapixels": the main camera
+     * first, then ultrawide, tele and macro, then the front one. Makers leave
+     * some lenses out of the public list, so the first ids are all asked.
+     */
+    static List<String> list(Context context) {
+        CameraManager m = context.getSystemService(CameraManager.class);
+        Set<String> ids = new LinkedHashSet<>();
+        try {
+            ids.addAll(Arrays.asList(m.getCameraIdList()));
+        } catch (CameraAccessException e) {
+            Log.w(TAG, "cameras", e);
         }
-        return null;
+        for (int i = 2; i < 64; i++) ids.add(String.valueOf(i));
+        Map<String, String> back = new LinkedHashMap<>();
+        String front = null;
+        double main = 0;
+        for (String id : ids) {
+            try {
+                CameraCharacteristics c = m.getCameraCharacteristics(id);
+                Integer facing = c.get(CameraCharacteristics.LENS_FACING);
+                int[] can = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+                float[] focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                SizeF sensor = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                Size pixels = c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE);
+                // depth sensors take no pictures
+                if (facing == null || can == null || focal == null || focal.length == 0 || sensor == null || pixels == null
+                        || Arrays.stream(can).noneMatch(x -> x == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE)) continue;
+                double view = 2 * Math.atan(sensor.getWidth() / (2 * focal[0]));
+                Integer turn = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
+                int mp = Math.round(pixels.getWidth() * (float) pixels.getHeight() / 1_000_000);
+                String line = "c " + id + " " + (facing == CameraCharacteristics.LENS_FACING_FRONT ? 1 : 0)
+                        + " " + (turn == null ? 90 : turn) + " ";
+                if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
+                    if (front == null) front = line + "main " + mp;
+                } else if (facing == CameraCharacteristics.LENS_FACING_BACK) {
+                    Float near = c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+                    String lens = null;
+                    if (main == 0) {
+                        main = view;
+                        lens = "main";
+                    } else if (view > main * 1.2) {
+                        lens = "ultra";
+                    } else if (view < main * 0.7) {
+                        lens = "tele";
+                    } else if (mp <= 6 && (near == null || near == 0)) {
+                        lens = "macro";
+                    }
+                    if (lens != null && !back.containsKey(lens)) back.put(lens, line + lens + " " + mp);
+                }
+            } catch (CameraAccessException | IllegalArgumentException e) {
+                // no camera with this id
+            }
+        }
+        List<String> out = new ArrayList<>(back.values());
+        if (front != null) out.add(front);
+        return out;
     }
 
     /** flash != null: take one photo instead of showing a preview */
-    private void open(boolean front, boolean record, Boolean flash) {
+    private void open(String id, boolean record, Boolean flash) {
         close();
         int mine = ++generation;
         try {
             CameraManager m = context.getSystemService(CameraManager.class);
-            String id = find(m, front);
-            if (id == null) throw new IllegalStateException("no such camera");
             CameraCharacteristics c = m.getCameraCharacteristics(id);
             List<Surface> surfaces = new ArrayList<>();
             if (flash == null) {

@@ -534,6 +534,52 @@ pub fn open_video(ui: &AppWindow, st: &mut State, path: &Path) {
     f.set_viewer("video".into());
 }
 
+/// Every photo and video of the camera, newest first, in the viewer
+pub fn open_captures(ui: &AppWindow, st: &mut State) {
+    let mut all: Vec<Entry> = Vec::new();
+    for (dir, pre) in [("Pictures", "IMG_"), ("Videos", "VID_"), ("Movies", "VID_")] {
+        let Ok(rd) = std::fs::read_dir(files::home().join(dir)) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let Ok(meta) = e.metadata() else { continue };
+            if !name.starts_with(pre) || meta.len() == 0 {
+                continue;
+            }
+            let kind = if name.ends_with(".mp4") { Kind::Video } else { Kind::Image };
+            let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
+            all.push(Entry { name, path: e.path(), kind, size: meta.len(), modified });
+        }
+    }
+    all.sort_by_key(|e| std::cmp::Reverse(e.modified));
+    st.fx.viewer_list = all;
+    st.fx.viewer_idx = 0;
+    show_capture(ui, st);
+}
+
+fn show_capture(ui: &AppWindow, st: &mut State) {
+    let Some(e) = st.fx.viewer_list.get(st.fx.viewer_idx).cloned() else { return };
+    leave_video(ui, st);
+    if e.kind != Kind::Video {
+        return show_image(ui, st);
+    }
+    open_video(ui, st, &e.path);
+    let f = ui.global::<Files>();
+    f.set_viewer_pos(format!("{} / {}", st.fx.viewer_idx + 1, st.fx.viewer_list.len()).into());
+}
+
+/// Swiping from a video of that list
+fn step_capture(ui: &AppWindow, st: &mut State, by: isize) {
+    let title = ui.global::<Files>().get_viewer_title();
+    if !st.fx.viewer_list.get(st.fx.viewer_idx).is_some_and(|e| e.name == title.as_str()) {
+        return;
+    }
+    let to = st.fx.viewer_idx as isize + by;
+    if to >= 0 && (to as usize) < st.fx.viewer_list.len() {
+        st.fx.viewer_idx = to as usize;
+        show_capture(ui, st);
+    }
+}
+
 pub fn wire(ui: &AppWindow, st: &Shared) {
     let live = st.borrow().live;
     if live {
@@ -636,9 +682,11 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
     }));
     f.on_next(with!(ui, st, |ui, s| {
         let v = ui.global::<Files>().get_viewer();
-        if v == "image" && s.fx.viewer_idx + 1 < s.fx.viewer_list.len() {
+        if v == "video" {
+            step_capture(&ui, &mut s, 1);
+        } else if v == "image" && s.fx.viewer_idx + 1 < s.fx.viewer_list.len() {
             s.fx.viewer_idx += 1;
-            show_image(&ui, &mut s);
+            show_capture(&ui, &mut s);
         } else if v == "pdf" {
             if let Some((_, page, pages)) = s.fx.pdf.as_mut() {
                 if *page < *pages {
@@ -650,9 +698,11 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
     }));
     f.on_prev(with!(ui, st, |ui, s| {
         let v = ui.global::<Files>().get_viewer();
-        if v == "image" && s.fx.viewer_idx > 0 {
+        if v == "video" {
+            step_capture(&ui, &mut s, -1);
+        } else if v == "image" && s.fx.viewer_idx > 0 {
             s.fx.viewer_idx -= 1;
-            show_image(&ui, &mut s);
+            show_capture(&ui, &mut s);
         } else if v == "pdf" {
             if let Some((_, page, _)) = s.fx.pdf.as_mut() {
                 if *page > 1 {

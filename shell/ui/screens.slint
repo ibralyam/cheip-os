@@ -597,11 +597,11 @@ component HeroItem inherits Rectangle {
         : root.kind == "calendar" ? Icons.calendar-f : Icons.music-f;
     property <string> value: root.kind == "weather" ? (Weather.temp != "" ? Weather.temp : "Weather")
         : root.kind == "alarm" ? (Clock.next-alarm != "" ? Clock.next-alarm : "No alarm")
-        : root.kind == "ram" ? (Sys.mem-used + Sys.swap-used) + " MB"
+        : root.kind == "ram" ? (Sys.mem-android > 0 ? Sys.mem-android : Sys.mem-used + Sys.swap-used) + " MB"
         : root.kind == "bat" ? (Sys.has-battery ? Sys.battery + "%" : "--")
         : root.kind == "calendar" ? (Cal.upcoming.length > 0 ? Cal.upcoming[0].title : @tr("No events"))
         : (Audio.active ? Audio.title : @tr("Nothing playing"));
-    property <string> sub: root.kind == "weather" ? Weather.desc : root.kind == "ram" ? @tr("of ") + (Sys.mem-total + Sys.swap-total) + @tr(" MB, Android ") + Sys.mem-android
+    property <string> sub: root.kind == "weather" ? Weather.desc : root.kind == "ram" ? (Sys.mem-android > 0 ? Sys.mem-app-name + ", " : "") + @tr("of ") + (Sys.mem-total + Sys.swap-total) + " MB"
         : root.kind == "calendar" ? (Cal.upcoming.length > 0 ? Cal.upcoming[0].time : "") : root.kind == "music" ? (Audio.active ? Audio.sub : "") : "";
     property <float> frac: root.kind == "ram" ? (Sys.mem-used + Sys.swap-used) / max(1, Sys.mem-total + Sys.swap-total) : root.kind == "bat" ? Sys.battery / 100 : -1;
     height: root.ring + 4px;

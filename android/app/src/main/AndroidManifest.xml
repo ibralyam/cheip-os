@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <application android:label="cheipOS" android:icon="@drawable/icon" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true"
             android:screenOrientation="portrait"

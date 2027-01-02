@@ -33,7 +33,7 @@ tell() {
 ENGINE=io.github.ibralyam.cheipos.apps
 C=content://$ENGINE.control
 engine() {
-	v=$(cat "$APP/version" 2>/dev/null)
+	v=$(md5sum "$APP/engine.apk" 2>/dev/null | cut -c1-32)
 	[ "$v" = "$(cat "$STATE/engine.version" 2>/dev/null)" ] && pm path $ENGINE >/dev/null 2>&1 && return 0
 	f=/data/local/tmp/cheipos-engine.apk
 	cp "$APP/engine.apk" $f && chmod 644 $f || return 1
@@ -160,8 +160,7 @@ radio() {
 wifi_list() {
 	# the app asks Android itself; `cmd wifi` only if that gives nothing
 	if [ "$1" = yes ]; then
-		list=$(content read --uri content://io.github.ibralyam.cheipos.bt/wifi 2>/dev/null)
-		if [ -n "$list" ]; then printf '%s\n' "$list"; return; fi
+		content read --uri content://io.github.ibralyam.cheipos.bt/wifi 2>/dev/null
 	fi
 	now=$(cmd wifi status 2>/dev/null | sed -n 's/.*Wifi is connected to "\(.*\)".*/\1/p' | head -n 1)
 	[ "$1" = yes ] && cmd wifi start-scan >/dev/null 2>&1 && sleep 3
@@ -224,8 +223,87 @@ btctl() {
 	esac
 }
 
+# the phone's modem, printed as `mmcli` prints it
+M=/data/local/cheipos/modem
+MM=/org/freedesktop/ModemManager1
+app() { content read --uri "content://io.github.ibralyam.cheipos.bt/$1" 2>/dev/null; }
+b64() { printf '%s' "$1" | base64 | tr -d '\n' | tr '+/' '-_'; }
+sms_rows() { content query --uri content://sms/inbox --projection _id:address:date:body "$@" 2>/dev/null; }
+call_state() { dumpsys telephony.registry 2>/dev/null | sed -n 's/.*mCallState=\([0-9]\).*/\1/p' | sort -r | head -n 1; }
+sms_seen() {
+	# only messages that arrive from now on: old ones stay Android's
+	[ -f $M/seen ] || sms_rows --sort "_id DESC" | sed -n '1s/^Row: 0 _id=\([0-9]*\).*/\1/p' > $M/seen
+	n=$(cat $M/seen); echo "${n:-0}"
+}
+mm() {
+	mkdir -p $M
+	case "$*" in
+		"-m any --voice-list-calls")
+			s=$(call_state)
+			if [ "${s:-0}" = 0 ]; then rm -f $M/dir $M/number; return; fi
+			echo "    $MM/Call/1" ;;
+		*"--voice-create-call=number="*)
+			n=${3#*number=}
+			printf '%s' "$n" | tr -cd '0-9+*#' > $M/number
+			echo out > $M/dir
+			echo "Successfully created new call: $MM/Call/1" ;;
+		"-o $MM/Call/1 --start") am start -a android.intent.action.CALL -d "tel:$(sed 's/#/%23/g' $M/number)" >/dev/null 2>&1 ;;
+		"-o $MM/Call/1 --accept") input keyevent KEYCODE_CALL ;;
+		"-o $MM/Call/1 --hangup") input keyevent KEYCODE_ENDCALL ;;
+		"-o $MM/Call/1 -K")
+			s=$(call_state)
+			d=$(cat $M/dir 2>/dev/null)
+			n=$(cat $M/number 2>/dev/null)
+			case "${s:-0}" in
+				1) d=incoming; st=ringing-in
+					n=$(dumpsys telephony.registry 2>/dev/null | sed -n 's/.*mCallIncomingNumber=\([0-9+]\{1,\}\).*/\1/p' | head -n 1)
+					echo in > $M/dir; printf '%s' "$n" > $M/number ;;
+				2) st=active ;;
+				*) st=terminated ;;
+			esac
+			[ "$d" = in ] && d=incoming
+			[ "$d" = out ] && d=outgoing
+			echo "call.properties.number : $n"
+			echo "call.properties.direction : $d"
+			echo "call.properties.state : $st" ;;
+		"-m any --messaging-list-sms")
+			last=$(sms_seen)
+			sms_rows --where "_id>$last" | sed -n 's/^Row: [0-9]* _id=\([0-9]*\),.*/\1/p' | while read -r i; do echo "    $MM/SMS/$i"; done ;;
+		"-s $MM/SMS/out --send")
+			r=$(app "sms/$(b64 "$(cat $M/to)")/$(b64 "$(cat $M/text)")")
+			[ "$r" = ok ] ;;
+		"-s $MM/SMS/"*" -K")
+			i=${2##*/}
+			case "$i" in ''|*[!0-9]*) return 1 ;; esac
+			row=$(sms_rows --where "_id=$i" | tr '\n' ' ')
+			a=${row#*address=}; a=${a%%, date=*}
+			d=${row#*date=}; d=${d%%, body=*}
+			echo "sms.properties.state : received"
+			echo "sms.content.number : $a"
+			echo "sms.content.text : ${row#*body=}"
+			echo "sms.properties.timestamp : $(date -d "@$((d / 1000))" +%Y-%m-%dT%H:%M:%S%:z 2>/dev/null)" ;;
+		"-m any --messaging-create-sms="*)
+			a=${3#*=text=\'}
+			printf '%s' "${a%\',number=*}" > $M/text
+			n=${a##*number=\'}
+			printf '%s' "${n%\'}" > $M/to
+			echo "Successfully created new SMS: $MM/SMS/out" ;;
+		"-m any --messaging-delete-sms="*)
+			# never deleted from Android: only not shown again
+			i=${3##*/}
+			case "$i" in ''|*[!0-9]*) return 0 ;; esac
+			[ "$i" -gt "$(sms_seen)" ] && echo "$i" > $M/seen
+			return 0 ;;
+		"-m any --location-get -K") app gps ;;
+		"-m any --location-enable-"*) cmd location set-location-enabled true ;;
+		"-m any --location-disable-"*) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
 run() {
 	case "$1" in
+		mmcli) shift; mm "$@" ;;
 		android) shift; android "$@" ;;
 		linux) linux "$2" "$3" ;;
 		nmcli) shift; nm "$@" ;;

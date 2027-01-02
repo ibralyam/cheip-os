@@ -40,6 +40,19 @@ static ACCEL: Mutex<Option<[f32; 3]>> = Mutex::new(None);
 static ROTATION: AtomicU32 = AtomicU32::new(0);
 static PREVIEW: Mutex<Option<Arc<Vec<u8>>>> = Mutex::new(None);
 static STILL: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+/// The phone's cameras: id, front, degrees to stand upright, lens, megapixels
+static CAMERAS: Mutex<Vec<(String, bool, u32, String, u32)>> = Mutex::new(Vec::new());
+
+pub fn add_camera(id: &str, front: bool, rotation: u32, lens: &str, mp: u32) {
+    let mut c = CAMERAS.lock().unwrap_or_else(|e| e.into_inner());
+    c.retain(|x| x.0 != id);
+    c.push((id.into(), front, rotation, lens.into(), mp));
+}
+
+pub fn cameras() -> Vec<(String, bool, u32, String, u32)> {
+    CAMERAS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 static SIM: Mutex<Option<(bool, i32, String)>> = Mutex::new(None);
 
 /// What Android says about the SIM: ready, signal 0..100, operator

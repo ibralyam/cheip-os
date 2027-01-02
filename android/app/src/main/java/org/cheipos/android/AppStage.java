@@ -23,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Supplier;
 import java.util.function.Consumer;
 
 /**
@@ -34,7 +33,7 @@ import java.util.function.Consumer;
 final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
     private static final String TAG = "CheipOS";
     private static final int BACK = 0, HOME = 1, RECENTS = 2;
-    // height of the shell's status bar in its frame: 28 px at scale 2, plus margin
+    // height of the status bar, as the shell's: out of 720 across
     private static final int STATUS_ROWS = 64;
     // public, own content only, touch, close its apps when it goes away
     private static final int FLAGS = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC
@@ -47,6 +46,9 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
     private LinearLayout bar;
     private boolean turned;
     private int navColor = 0xFF141414;
+    private int topColor = 0xFF141414;
+    private boolean gestures;
+    private int edge;
     private float downX, downY;
     private final Runnable sample = this::sample;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -56,23 +58,29 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
     private String waiting;
     private boolean ready;
 
-    AppStage(Context c, Runnable home, Supplier<Bitmap> frame, Consumer<String> shell) {
+    AppStage(Context c, Runnable home, Consumer<String> shell) {
         super(c);
         this.home = home;
         this.shell = shell;
         setOrientation(VERTICAL);
         setBackgroundColor(Color.BLACK);
         float dp = getResources().getDisplayMetrics().density;
-        // the shell's own status bar: the top of its last frame
+        // a status bar in the app's own colour, so it reads as see-through
         View status = new View(c) {
-            private final Rect from = new Rect(), to = new Rect();
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
             @Override protected void onDraw(Canvas canvas) {
-                Bitmap b = frame.get();
-                if (b == null) return;
-                from.set(0, 0, b.getWidth(), STATUS_ROWS);
-                to.set(0, 0, getWidth(), getHeight());
-                canvas.drawBitmap(b, from, to, null);
+                float u = getResources().getDisplayMetrics().density;
+                p.setColor(Color.luminance(topColor) > 0.5f ? 0xFF1F1F1F : 0xFFFFFFFF);
+                p.setTextSize(14 * u);
+                p.setFakeBoldText(true);
+                float y = getHeight() / 2f - (p.ascent() + p.descent()) / 2;
+                p.setTextAlign(Paint.Align.LEFT);
+                canvas.drawText(android.text.format.DateFormat.getTimeFormat(getContext()).format(new java.util.Date()), 20 * u, y, p);
+                p.setTextAlign(Paint.Align.RIGHT);
+                int battery = getContext().getSystemService(android.os.BatteryManager.class)
+                        .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                canvas.drawText(battery + "%", getWidth() - 20 * u, y, p);
             }
 
             @Override protected void onMeasure(int w, int h) {
@@ -80,11 +88,27 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
                 setMeasuredDimension(width, width * STATUS_ROWS / 720);
             }
         };
+        status.setBackgroundColor(topColor);
         addView(status);
         this.status = status;
         surface = new SurfaceView(c);
         surface.getHolder().addCallback(this);
-        surface.setOnTouchListener((v, e) -> { touch(e);
+        surface.setOnTouchListener((v, e) -> {
+            // Android's back gesture is off here: a swipe in from a side is ours
+            if (gestures) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    edge = e.getX() < 20 * dp ? 1 : e.getX() > v.getWidth() - 20 * dp ? -1 : 0;
+                    downX = e.getX();
+                }
+                if (edge != 0) {
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP && (e.getX() - downX) * edge > 48 * dp) {
+                        shell.accept("h");
+                        back();
+                    }
+                    return true;
+                }
+            }
+            touch(e);
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 downX = e.getX();
                 downY = e.getY();
@@ -132,37 +156,49 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
         return v;
     }
 
-    /** The bar takes the colour of the app's bottom edge, like Android's does. */
+    /** Takes the colour of one row of the app. */
+    private void colour(Surface s, int y, java.util.function.IntConsumer use) {
+        Bitmap row = Bitmap.createBitmap(9, 1, Bitmap.Config.ARGB_8888);
+        PixelCopy.request(s, new Rect(0, y, surface.getWidth(), y + 2), row, result -> {
+            if (result != PixelCopy.SUCCESS) return;
+            int[] px = new int[9];
+            row.getPixels(px, 0, 9, 0, 0, 9, 1);
+            // the middle value: one odd pixel does not decide
+            Arrays.sort(px);
+            use.accept(px[4] | 0xFF000000);
+        }, getHandler());
+    }
+
+    /** The bars take the colour of the app's edges, like Android's do. */
     private void sample() {
         removeCallbacks(sample);
         if (getVisibility() != VISIBLE || !isAttachedToWindow()) return;
         Surface s = surface.getHolder().getSurface();
         if (ready && s.isValid() && surface.getWidth() > 0 && surface.getHeight() > 4) {
-            Bitmap row = Bitmap.createBitmap(9, 1, Bitmap.Config.ARGB_8888);
-            Rect from = new Rect(0, surface.getHeight() - 3, surface.getWidth(), surface.getHeight() - 1);
-            PixelCopy.request(s, from, row, result -> {
-                if (result != PixelCopy.SUCCESS) return;
-                int[] px = new int[9];
-                row.getPixels(px, 0, 9, 0, 0, 9, 1);
-                // the middle value: one odd pixel does not decide
-                Arrays.sort(px);
-                int color = px[4] | 0xFF000000;
+            colour(s, surface.getHeight() - 3, color -> {
                 if (color == navColor) return;
                 navColor = color;
                 bar.setBackgroundColor(color);
                 for (int i = 0; i < bar.getChildCount(); i++) bar.getChildAt(i).invalidate();
-            }, getHandler());
+            });
+            colour(s, 1, color -> {
+                topColor = color;
+                status.setBackgroundColor(color);
+            });
         }
+        status.invalidate();
         postDelayed(sample, 500);
     }
 
     /** Gesture phones get the shell's pill instead of three buttons. */
     void buttons(boolean three) {
         if (three) return;
+        gestures = true;
         bar.removeAllViews();
         View pill = new View(getContext()) {
             private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             private float x0, y0;
+            private long at;
 
             @Override protected void onDraw(Canvas canvas) {
                 float u = getResources().getDisplayMetrics().density;
@@ -177,9 +213,11 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
                 if (e.getAction() == MotionEvent.ACTION_DOWN) {
                     x0 = e.getRawX();
                     y0 = e.getRawY();
+                    at = e.getEventTime();
                 } else if (e.getAction() == MotionEvent.ACTION_UP) {
                     float dx = e.getRawX() - x0, up = y0 - e.getRawY();
-                    if (up > 200 * u) {          // to the middle: recent apps
+                    // to the middle, or up and held: recent apps
+                    if (up > 200 * u || up > 30 * u && e.getEventTime() - at > 350) {
                         home.run();
                         shell.accept("k recents");
                     } else if (up > 30 * u) {    // a short swipe: home

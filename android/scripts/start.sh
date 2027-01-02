@@ -72,6 +72,7 @@ chmod 755 $ROOT/usr/local/bin/cheip-guest
 ln -sf cheip-guest $ROOT/usr/local/bin/waydroid
 ln -sf cheip-guest $ROOT/usr/local/bin/doas
 ln -sf cheip-guest $ROOT/usr/local/bin/nmcli
+ln -sf cheip-guest $ROOT/usr/local/bin/mmcli
 ln -sf cheip-guest $ROOT/usr/local/bin/bluetoothctl
 # the shell looks for Waydroid here before it offers to install an APK
 ln -sf ../local/bin/cheip-guest $ROOT/usr/bin/waydroid
@@ -130,3 +131,5 @@ for p in /proc/[0-9]*; do
 	if grep -q "^Uid:[[:space:]]*$UIDN[[:space:]]" $p/status 2>/dev/null; then kill -9 ${p#/proc/} 2>/dev/null || true; fi
 done
 exit $rc
+# whatever ended cheipOS, Android gets its gestures back
+sh "$APP/radios.sh" free

@@ -490,6 +490,18 @@ fn switch_to(ui: &AppWindow, idx: usize) {
     });
 }
 
+/// The app around the shell sent its cameras
+pub fn host_cameras(ui: &AppWindow) {
+    ST.with(|st| {
+        let mut s = st.borrow_mut();
+        s.cams = camera::list();
+        s.idx = 0;
+        s.rear = 0;
+        ui.global::<Cam>().set_available(!s.cams.is_empty());
+        push_labels(ui, &s);
+    });
+}
+
 /// `live`: on the phone (not the demo)
 pub fn wire(ui: &AppWindow, live: bool) {
     let cams = if live { camera::list() } else { Vec::new() };
@@ -644,6 +656,18 @@ pub fn wire(ui: &AppWindow, live: bool) {
         }
     });
     c.on_open_last(|| {
+        // on an Android phone: the viewer, with every earlier photo and video
+        // one swipe away
+        if crate::host::on() {
+            let Some(ui) = ui_handle() else { return };
+            if let Some(shared) = crate::controller::shared() {
+                let mut st = shared.borrow_mut();
+                crate::ctl_files::open_captures(&ui, &mut st);
+            }
+            let sz = ui.window().size().to_logical(ui.window().scale_factor());
+            ui.global::<Shell>().invoke_open_app("files".into(), sz.width / 2.0, sz.height / 2.0, 56.0);
+            return;
+        }
         let Some(p) = camera::latest() else { return };
         let is_video = p.extension().is_some_and(|e| e == "mp4");
         if is_video {

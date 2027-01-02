@@ -68,8 +68,19 @@ impl Platform for Bridge {
         let mut buf = vec![PremultipliedRgbaColor::default(); w * h];
         let mut bytes = Vec::with_capacity(w * h * 4 + 17);
         let mut turned = 0;
+        let mut at_home = None;
         loop {
             slint::platform::update_timers_and_animations();
+            // on cheipOS's home screen Android's gestures work; elsewhere cheipOS's
+            if let Some(ui) = controller::ui_handle() {
+                let shell = ui.global::<cheip_shell::Shell>();
+                let home = shell.get_screen() == cheip_shell::ScreenId::Home
+                    && !shell.get_app_open() && !shell.get_controls_open() && !shell.get_power_menu();
+                if at_home != Some(home) {
+                    at_home = Some(home);
+                    cheip_shell::host::send(if home { "home 1" } else { "home 0" });
+                }
+            }
             // auto-rotate: the window lies down, the frame keeps its size
             let rotation = cheip_shell::host::rotation();
             if rotation != turned {
@@ -82,6 +93,7 @@ impl Platform for Bridge {
             self.window.draw_if_needed(|r| {
                 r.set_rendering_rotation(match turned {
                     90 => RenderingRotation::Rotate90,
+                    180 => RenderingRotation::Rotate180,
                     270 => RenderingRotation::Rotate270,
                     _ => RenderingRotation::NoRotation,
                 });
@@ -138,6 +150,7 @@ impl Bridge {
                 let (sw, sh) = (self.w as f32 / self.scale, self.h as f32 / self.scale);
                 let position = match cheip_shell::host::rotation() {
                     90 => LogicalPosition::new(y, sw - x),
+                    180 => LogicalPosition::new(sw - x, sh - y),
                     270 => LogicalPosition::new(sh - y, x),
                     _ => LogicalPosition::new(x, y),
                 };
@@ -178,6 +191,7 @@ impl Bridge {
                     "back" => Key::Back,
                     "home" => Key::Home,
                     "power" => Key::Power,
+                    "powerlong" => Key::PowerLong,
                     "volup" => Key::VolumeUp,
                     "voldown" => Key::VolumeDown,
                     "recents" => Key::Recents,
@@ -202,6 +216,17 @@ impl Bridge {
             ["r", mb] => {
                 if let (Ok(mb), Some(ui)) = (mb.parse(), controller::ui_handle()) {
                     ui.global::<cheip_shell::Sys>().set_mem_android(mb);
+                }
+            }
+            ["c", id, front, rotation, lens, mp] => {
+                cheip_shell::host::add_camera(id, *front == "1", rotation.parse().unwrap_or(0), lens, mp.parse().unwrap_or(0));
+                if let Some(ui) = controller::ui_handle() {
+                    cheip_shell::ctl_camera::host_cameras(&ui);
+                }
+            }
+            ["o", deg] => {
+                if let (Ok(deg), Some(ui)) = (deg.parse(), controller::ui_handle()) {
+                    cheip_shell::ctl_rotate::host_orientation(&ui, deg);
                 }
             }
             ["s", present, signal, operator @ ..] => {

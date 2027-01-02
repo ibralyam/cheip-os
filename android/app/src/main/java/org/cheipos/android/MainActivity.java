@@ -32,6 +32,7 @@ import android.telephony.SignalStrength;
 import android.provider.Settings;
 import android.media.AudioManager;
 import android.os.PowerManager;
+import android.view.OrientationEventListener;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Log;
@@ -83,7 +84,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         screen = new Screen(this);
-        stage = new AppStage(this, this::leaveStage, () -> screen.bitmap, this::send);
+        stage = new AppStage(this, this::leaveStage, this::send);
         stage.setVisibility(View.GONE);
         FrameLayout root = new FrameLayout(this);
         root.addView(screen);
@@ -91,6 +92,17 @@ public class MainActivity extends Activity {
         setContentView(root);
         current = this;
         // frames are dropped, never queued, when the shell is busy
+        orientation = new OrientationEventListener(this) {
+            @Override public void onOrientationChanged(int angle) {
+                if (angle == ORIENTATION_UNKNOWN) return;
+                // only when clearly on one side
+                int off = angle % 90;
+                if (off > 30 && off < 60) return;
+                held = (360 - ((angle + 45) / 90 % 4) * 90) % 360;
+                turn(false);
+            }
+        };
+        turn(false);
         cam = new Cam(this, f -> {
             if (frameWaiting.compareAndSet(false, true)) {
                 send("j " + f);
@@ -159,7 +171,10 @@ public class MainActivity extends Activity {
         receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 String pkg = i.getStringExtra("pkg");
-                if (OPEN.equals(i.getAction()) && pkg != null) stage.open(pkg);
+                if (OPEN.equals(i.getAction()) && pkg != null) {
+                    stage.open(pkg);
+                    navigation();
+                }
             }
         };
         IntentFilter f = new IntentFilter(OPEN);
@@ -173,18 +188,21 @@ public class MainActivity extends Activity {
 
     /** What the shell asks of the phone: "cheip-event <what> <value>". */
     private void event(String what, String value) {
-        if ("torch".equals(what)) {
+        if ("home".equals(what)) {
+            shellHome = "1".equals(value);
+            runOnUiThread(this::navigation);
+        } else if ("torch".equals(what)) {
             torch("1".equals(value));
         } else if ("camera".equals(what)) {
             previewing = "off".equals(value) ? null : value;
             if (previewing == null) cam.stop();
-            else withPermission(() -> cam.preview("1".equals(value)), () -> { }, Manifest.permission.CAMERA);
+            else withPermission(() -> cam.preview(value), () -> { }, Manifest.permission.CAMERA);
         } else if ("record".equals(what)) {
-            withPermission(() -> cam.record("1".equals(value)), () -> { },
+            withPermission(() -> cam.record(value), () -> { },
                     Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO);
         } else if ("still".equals(what)) {
             // "<camera>:<flash>"
-            withPermission(() -> cam.photo(value.startsWith("1"), value.endsWith(":1")), () -> send("J"),
+            withPermission(() -> cam.photo(value.substring(0, value.indexOf(':')), value.endsWith(":1")), () -> send("J"),
                     Manifest.permission.CAMERA);
         } else if ("mic".equals(what)) {
             wantsMic = !"0".equals(value);
@@ -264,6 +282,54 @@ public class MainActivity extends Activity {
         send("s " + (ready ? 1 : 0) + " " + level + " " + t.getNetworkOperatorName().replace('\n', ' '));
     }
 
+    private boolean shellHome, gestureNav, up, blocked;
+    // degrees the picture is turned, as the shell counts them
+    private volatile int turned;
+    private int held;
+    private OrientationEventListener orientation;
+    private Process keys;
+    private final ExecutorService root = Executors.newSingleThreadExecutor();
+    private final Runnable powerHeld = () -> send("k powerlong");
+
+    /** Android's gestures work on cheipOS's home screen; elsewhere cheipOS's do. */
+    private void navigation() {
+        boolean block = resumed && up && gestureNav && !(shellHome && stage.getVisibility() != View.VISIBLE);
+        if (block == blocked) return;
+        blocked = block;
+        radios(block ? "block" : "free");
+    }
+
+    /** The phone's orientation: its sensor with auto-rotate, else the locked one. */
+    private void turn(boolean tell) {
+        int deg = Settings.System.getInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+                ? held : Settings.System.getInt(getContentResolver(), Settings.System.USER_ROTATION, 0) * 90;
+        if (deg == turned && !tell) return;
+        turned = deg;
+        screen.invalidate();
+        if (up) send("o " + deg);
+    }
+
+    /** The power button held: Android's menu is off, cheipOS shows its own. */
+    private void watchPower() {
+        new Thread(() -> {
+            try {
+                Process p = Root.start("for d in $(getevent -pl 2>/dev/null | awk '/^add device/{d=$NF} /KEY_POWER/{print d}'); do "
+                        + "(while :; do getevent -lqc 1 $d || break; done) & done; wait");
+                keys = p;
+                p.getOutputStream().close();
+                BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
+                String l;
+                while ((l = r.readLine()) != null && keys == p) {
+                    if (!l.contains("KEY_POWER")) continue;
+                    if (l.contains("DOWN")) clock.postDelayed(powerHeld, 600);
+                    else clock.removeCallbacks(powerHeld);
+                }
+            } catch (IOException e) {
+                Log.w(TAG, "power key", e);
+            }
+        }).start();
+    }
+
     /** Runs `then` with the permissions, asking for them at this first use. */
     private void withPermission(Runnable then, Runnable refused, String... want) {
         runOnUiThread(() -> {
@@ -321,6 +387,7 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (input != null) {
                 sim();
+                turn(false);
                 new Thread(() -> measure()).start();
             }
             clock.postDelayed(this, 10000);
@@ -364,7 +431,7 @@ public class MainActivity extends Activity {
     private void radios(String what) {
         File script = new File(getFilesDir(), "radios.sh");
         if (!script.exists()) return;
-        writer.execute(() -> Root.run("sh " + q(script) + " " + what));
+        if (!root.isShutdown()) root.execute(() -> Root.run("sh " + q(script) + " " + what));
     }
 
     @Override protected void onStart() {
@@ -386,10 +453,13 @@ public class MainActivity extends Activity {
         screen.invalidate();
         resumed = true;
         accelerometer();
+        navigation();
+        watchPower();
+        orientation.enable();
         clock.removeCallbacks(memory);
         clock.post(memory);
         if (previewing != null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            cam.preview("1".equals(previewing));
+            cam.preview(previewing);
         }
         if (wantsMic && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) mic.start();
     }
@@ -398,6 +468,11 @@ public class MainActivity extends Activity {
         getSystemService(SensorManager.class).unregisterListener(light);
         resumed = false;
         accelerometer();
+        navigation();
+        orientation.disable();
+        clock.removeCallbacks(powerHeld);
+        if (keys != null) keys.destroy();
+        keys = null;
         clock.removeCallbacks(memory);
         // no camera and no microphone behind the user's back
         cam.stop();
@@ -434,6 +509,7 @@ public class MainActivity extends Activity {
 
     private void leaveStage() {
         stage.setVisibility(View.GONE);
+        navigation();
         send("k home");
     }
 
@@ -451,6 +527,13 @@ public class MainActivity extends Activity {
             if (first) {
                 // the shell is up: navigate like the phone does
                 boolean buttons = !gestures();
+                for (String c : Cam.list(this)) send(c);
+                runOnUiThread(() -> {
+                    gestureNav = !buttons;
+                    up = true;
+                    navigation();
+                    turn(true);
+                });
                 send("n " + (buttons ? 1 : 0));
                 runOnUiThread(() -> stage.buttons(buttons));
                 clock.post(memory);
@@ -491,6 +574,7 @@ public class MainActivity extends Activity {
         if (current == this) current = null;
         send("q");
         writer.shutdown();
+        root.shutdown();
         unregisterReceiver(receiver);
         speaker.stop();
         mic.stop();
@@ -583,18 +667,20 @@ public class MainActivity extends Activity {
 
     private static String q(File f) { return "'" + f.getAbsolutePath().replace("'", "'\\''") + "'"; }
 
+    private static final String[] ART = {
+            "   .-####-.",
+            " .##'    '#'  _          _        ___  ____",
+            " ##          | |__   ___(_)_ __  / _ \\/ ___|",
+            " ##      (@) | '_ \\ / _ \\ | '_ \\| | | \\___ \\",
+            " ##          | | | |  __/ | |_) | |_| |___) |",
+            " '##.    .#. |_| |_|\\___|_| .__/ \\___/|____/",
+            "   '-####-'               |_|",
+            "",
+            "          for Android ~ ibralyam ~",
+            "",
+    };
+
     private void banner() {
-        synchronized (screen) {
-            for (String l : new String[] {
-                    "      _          _        ___  ____  ",
-                    "  ___| |__   ___(_)_ __  / _ \\/ ___| ",
-                    " / __| '_ \\ / _ \\ | '_ \\| | | \\___ \\ ",
-                    "| (__| | | |  __/ | |_) | |_| |___) |",
-                    " \\___|_| |_|\\___|_| .__/ \\___/|____/ ",
-                    "                  |_|     for Android",
-                    "                       ~ ibralyam ~",
-                    ""}) console.add(l);
-        }
         log("device: " + Build.MANUFACTURER + " " + Build.MODEL + " (" + Build.DEVICE + "), Android " + Build.VERSION.RELEASE
                 + ", API " + Build.VERSION.SDK_INT);
         log("abi: " + String.join(" ", Build.SUPPORTED_ABIS));
@@ -638,27 +724,46 @@ public class MainActivity extends Activity {
                     return;
                 }
             }
+            // the boot log lies the way the phone does
+            int deg = turned, w = deg % 180 == 0 ? getWidth() : getHeight(), h = deg % 180 == 0 ? getHeight() : getWidth();
+            c.save();
+            if (deg == 90) c.translate(getWidth(), 0);
+            else if (deg == 180) c.translate(getWidth(), getHeight());
+            else if (deg == 270) c.translate(0, getHeight());
+            c.rotate(deg);
             paint.setColor(Color.WHITE);
             paint.setTypeface(Typeface.MONOSPACE);
-            paint.setTextSize(22);
+            paint.setTextSize(31);
+            float widest = 0;
+            for (String l : ART) widest = Math.max(widest, paint.measureText(l));
+            if (widest > w - 40) paint.setTextSize(31 * (w - 40) / widest);
+            float y = 80;
+            // on its side the screen is short: the log keeps most of it
+            if (h > ART.length * 34 * 2) {
+                for (String l : ART) {
+                    c.drawText(l, 20, y, paint);
+                    y += paint.getTextSize() * 1.1f;
+                }
+            }
+            paint.setTextSize(24);
             // wrap long lines so that errors can be read in full, newest at the bottom
             List<String> rows = new ArrayList<>();
             synchronized (this) {
                 for (String l : console) {
                     do {
-                        int n = paint.breakText(l, true, getWidth() - 40, null);
+                        int n = paint.breakText(l, true, w - 40, null);
                         if (n <= 0) n = l.length();
                         rows.add(l.substring(0, n));
                         l = l.substring(n);
                     } while (!l.isEmpty());
                 }
             }
-            int fit = Math.max(1, (getHeight() - 100) / 26);
-            float y = 80;
+            int fit = Math.max(1, (int) ((h - y - 20) / 29));
             for (String l : rows.subList(Math.max(0, rows.size() - fit), rows.size())) {
                 c.drawText(l, 20, y, paint);
-                y += 26;
+                y += 29;
             }
+            c.restore();
         }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
