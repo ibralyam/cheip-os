@@ -40,6 +40,16 @@ static ACCEL: Mutex<Option<[f32; 3]>> = Mutex::new(None);
 static ROTATION: AtomicU32 = AtomicU32::new(0);
 static PREVIEW: Mutex<Option<Arc<Vec<u8>>>> = Mutex::new(None);
 static STILL: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+static SIM: Mutex<Option<(bool, i32, String)>> = Mutex::new(None);
+
+/// What Android says about the SIM: ready, signal 0..100, operator
+pub fn set_sim(present: bool, signal: i32, operator: String) {
+    *SIM.lock().unwrap_or_else(|e| e.into_inner()) = Some((present, signal, operator));
+}
+
+pub fn sim() -> Option<(bool, i32, String)> {
+    SIM.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
 
 pub fn set_accel(v: [f32; 3]) {
     *ACCEL.lock().unwrap_or_else(|e| e.into_inner()) = Some(v);

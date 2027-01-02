@@ -63,6 +63,8 @@ cp "$here/app.gradle" app/build.gradle
 mkdir -p app/src/main
 cp "$here/AndroidManifest.xml" app/src/main/
 cp -r "$here/java" app/src/main/java
+mkdir -p app/src/main/res/drawable
+cp "$here"/../app/src/main/res/drawable/icon*.xml app/src/main/res/drawable/
 sed -i "/blackbox-gallery-stub/d" settings.gradle
 # their mirrors in China fail from CI: Google, Maven Central and JitPack are enough
 sed -i '/maven.aliyun.com/d' settings.gradle build.gradle

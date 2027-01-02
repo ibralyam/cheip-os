@@ -763,7 +763,7 @@ component WidgetTile inherits Rectangle {
         : root.kind == "alarm" ? (Clock.next-alarm != "" ? Clock.next-alarm : @tr("None set"))
         : (root.has-note ? (Notes.notes[0].title != "" ? Notes.notes[0].title : Notes.notes[0].body) : @tr("No notes"));
     property <string> sub: root.kind == "weather" ? Weather.desc : root.kind == "music" ? (Audio.active ? Audio.sub : "")
-        : root.kind == "ram" ? @tr("System ") + max(0, Sys.mem-used - Sys.mem-android) + (Sys.mem-android > 0 ? ", Android " + Sys.mem-android : "") + ", swap " + Sys.swap-used
+        : root.kind == "ram" ? @tr("System ") + max(0, Sys.mem-used - Sys.mem-android) + (Sys.mem-android > 0 ? ", " + Sys.mem-app-name + " " + Sys.mem-android : "") + ", swap " + Sys.swap-used
         : root.kind == "calendar" ? (root.has-event ? Cal.upcoming[0].time : "") : "";
     property <float> frac: root.kind == "ram" ? (Sys.mem-used + Sys.swap-used) / max(1, Sys.mem-total + Sys.swap-total) : root.kind == "bat" ? (Sys.has-battery ? Sys.battery / 100 : 0)
         : root.kind == "disk" ? Sys.disk-frac : -1;

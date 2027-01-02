@@ -116,6 +116,13 @@ pub fn keep_up(st: &Status) {
 }
 
 pub fn status() -> Status {
+    // Android runs the modem: the app around the shell says what it sees
+    if crate::host::on() {
+        return match crate::host::sim() {
+            Some((true, signal, operator)) => Status { present: true, signal, operator, state: "registered".into(), ..Status::default() },
+            _ => Status::default(),
+        };
+    }
     let Some(list) = mmcli(&["-L"]) else { return Status::default() };
     if parse_paths(&list, "Modem").is_empty() {
         return Status::default();

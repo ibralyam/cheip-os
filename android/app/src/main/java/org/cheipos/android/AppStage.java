@@ -15,7 +15,9 @@ import android.util.Log;
 import android.view.*;
 import android.widget.LinearLayout;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -40,6 +42,8 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
 
     private final SurfaceView surface;
     private View status;
+    private final Runnable home;
+    private final Consumer<String> shell;
     private LinearLayout bar;
     private boolean turned;
     private int navColor = 0xFF141414;
@@ -54,6 +58,8 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
 
     AppStage(Context c, Runnable home, Supplier<Bitmap> frame, Consumer<String> shell) {
         super(c);
+        this.home = home;
+        this.shell = shell;
         setOrientation(VERTICAL);
         setBackgroundColor(Color.BLACK);
         float dp = getResources().getDisplayMetrics().density;
@@ -150,6 +156,48 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
         postDelayed(sample, 500);
     }
 
+    /** Gesture phones get the shell's pill instead of three buttons. */
+    void buttons(boolean three) {
+        if (three) return;
+        bar.removeAllViews();
+        View pill = new View(getContext()) {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private float x0, y0;
+
+            @Override protected void onDraw(Canvas canvas) {
+                float u = getResources().getDisplayMetrics().density;
+                float x = getWidth() / 2f, y = getHeight() / 2f;
+                p.setColor(Color.luminance(navColor) > 0.5f ? 0x99000000 : 0x99FFFFFF);
+                canvas.drawRoundRect(x - 54 * u, y - 2.5f * u, x + 54 * u, y + 2.5f * u, 3 * u, 3 * u, p);
+            }
+
+            @SuppressLint("ClickableViewAccessibility")
+            @Override public boolean onTouchEvent(MotionEvent e) {
+                float u = getResources().getDisplayMetrics().density;
+                if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                    x0 = e.getRawX();
+                    y0 = e.getRawY();
+                } else if (e.getAction() == MotionEvent.ACTION_UP) {
+                    float dx = e.getRawX() - x0, up = y0 - e.getRawY();
+                    if (up > 200 * u) {          // to the middle: recent apps
+                        home.run();
+                        shell.accept("k recents");
+                    } else if (up > 30 * u) {    // a short swipe: home
+                        home.run();
+                    } else if (Math.abs(dx) > 70 * u) {
+                        home.run();
+                        shell.accept("k prev");
+                    }
+                }
+                return true;
+            }
+        };
+        bar.addView(pill, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        LayoutParams small = (LayoutParams) bar.getLayoutParams();
+        small.height = Math.round(28 * getResources().getDisplayMetrics().density);
+        bar.setLayoutParams(small);
+    }
+
     /** With the shell turned, the top of its frame is not its status bar. */
     void rotated(boolean turned) {
         this.turned = turned;
@@ -172,7 +220,27 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
         io.execute(() -> Root.run(command));
     }
 
-    void back() { send("k " + KeyEvent.KEYCODE_BACK); }
+    void back() {
+        send("k " + KeyEvent.KEYCODE_BACK);
+        postDelayed(this::leaveIfEmpty, 700);
+    }
+
+    /** Back out of an app's first page leaves its display empty: go home. */
+    private void leaveIfEmpty() {
+        if (display == null || getVisibility() != VISIBLE) return;
+        String command = "dumpsys activity activities | awk '/^Display #/{on=($2==\"#"
+                + display.getDisplay().getDisplayId() + "\")} on && /\\* Hist/{print; exit}'";
+        new Thread(() -> {
+            try {
+                Process p = Root.start(command);
+                p.getOutputStream().close();
+                String top = new BufferedReader(new InputStreamReader(p.getInputStream())).readLine();
+                if (p.waitFor() == 0 && (top == null || top.contains("org.cheipos.android.apps.Open"))) post(home);
+            } catch (IOException | InterruptedException e) {
+                Log.w(TAG, "back", e);
+            }
+        }).start();
+    }
 
     @Override public void surfaceCreated(SurfaceHolder h) { }
 

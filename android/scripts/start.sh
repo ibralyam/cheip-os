@@ -58,6 +58,8 @@ for m in Pictures:Pictures DCIM:DCIM Movies:Movies Music:Music Documents:Documen
 done
 
 say "userland $(cat $ROOT/etc/alpine-release 2>/dev/null) (Alpine), shared folders mounted"
+# videos an earlier version saved unreadable
+chmod 664 /data/media/0/Movies/VID_*.mp4 2>/dev/null || true
 dns=$(getprop net.dns1)
 printf 'nameserver %s\n' "${dns:-1.1.1.1}" > $ROOT/etc/resolv.conf
 tz=$(getprop persist.sys.timezone)

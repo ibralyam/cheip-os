@@ -163,6 +163,16 @@ impl Bridge {
                     self.window.dispatch_event(WindowEvent::PointerExited);
                 }
             }
+            // the app used before, from the gesture bar under an Android app
+            ["k", "prev"] => {
+                if let Some(ui) = controller::ui_handle() {
+                    let shell = ui.global::<cheip_shell::Shell>();
+                    if let Some(app) = slint::Model::row_data(&shell.get_recents(), 0) {
+                        let size = ui.window().size().to_logical(self.scale);
+                        shell.invoke_open_app(app.id, size.width / 2.0 - 28.0, size.height / 2.0, 56.0);
+                    }
+                }
+            }
             ["k", name] => {
                 let key = match *name {
                     "back" => Key::Back,
@@ -192,6 +202,15 @@ impl Bridge {
             ["r", mb] => {
                 if let (Ok(mb), Some(ui)) = (mb.parse(), controller::ui_handle()) {
                     ui.global::<cheip_shell::Sys>().set_mem_android(mb);
+                }
+            }
+            ["s", present, signal, operator @ ..] => {
+                cheip_shell::host::set_sim(*present == "1", signal.parse().unwrap_or(0), operator.join(" "));
+            }
+            // the phone's own navigation: gestures or three buttons
+            ["n", buttons] => {
+                if let Some(ui) = controller::ui_handle() {
+                    ui.global::<cheip_shell::Sys>().invoke_pref("nav_buttons".into(), i32::from(*buttons == "1"));
                 }
             }
             ["q"] => return false,

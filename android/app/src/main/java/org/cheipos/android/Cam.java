@@ -240,7 +240,7 @@ final class Cam {
             // into the phone's Movies, which cheipOS and Android both show
             String to = "/data/media/0/Movies/" + done.getName();
             Root.run("mkdir -p /data/media/0/Movies && cp " + Root.quote(done.getAbsolutePath()) + " " + to
-                    + " && chown media_rw:media_rw " + to
+                    + " && chown media_rw:media_rw " + to + " && chmod 664 " + to
                     + "; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///storage/emulated/0/Movies/"
                     + done.getName() + " >/dev/null");
             done.delete();

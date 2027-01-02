@@ -12,6 +12,8 @@ case "$1" in
 		# twice in a row must not overwrite what the phone was like
 		[ -f $D/radios.outside ] && exit 0
 		echo "$(bt) $(loc)" > $D/radios.outside
+		settings get global power_button_long_press > $D/power.outside
+		settings put global power_button_long_press 0
 		if read -r b l < $D/radios.inside 2>/dev/null; then set_bt "$b"; set_loc "$l"; fi
 		;;
 	leave)
@@ -20,6 +22,8 @@ case "$1" in
 		read -r b l < $D/radios.outside
 		set_bt "$b"
 		set_loc "$l"
-		rm -f $D/radios.outside
+		p=$(cat $D/power.outside 2>/dev/null)
+		case "$p" in ''|null) settings delete global power_button_long_press >/dev/null ;; *) settings put global power_button_long_press "$p" ;; esac
+		rm -f $D/radios.outside $D/power.outside
 		;;
 esac

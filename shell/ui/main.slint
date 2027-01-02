@@ -597,6 +597,12 @@ export component AppWindow inherits Window {
                     if (ev.kind == PointerEventKind.up && self.far < 10px) {
                         // a tap, not a swipe: for the button or the app under the strip
                         Shell.tap-through(self.mouse-x, gbar.y + self.mouse-y);
+                    } else if (ev.kind == PointerEventKind.up && abs(self.mouse-x - self.pressed-x) > 70px && d < 30px) {
+                        // sideways along the bar: the app used before this one
+                        let i = Shell.app-open ? 1 : 0;
+                        if (Shell.recents.length > i) {
+                            Shell.open-app(Shell.recents[i].id, root.width / 2 - 28px, root.height / 2, 56px);
+                        }
                     } else if (ev.kind == PointerEventKind.cancel || back) {
                         // nothing: the window glides back to full screen
                     } else if (d > parent.recents-d && parent.vy < 1.2) {

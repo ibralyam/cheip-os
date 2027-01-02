@@ -25,6 +25,12 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowInsetsController;
+import android.view.KeyEvent;
+import android.telephony.TelephonyManager;
+import android.telephony.SignalStrength;
+import android.provider.Settings;
+import android.media.AudioManager;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -93,7 +99,7 @@ public class MainActivity extends Activity {
         }, photo -> send("J " + photo));
         banner();
         listen();
-        getWindow().getInsetsController().hide(WindowInsets.Type.statusBars());
+        immersive();
         // the size is known only after the first layout
         screen.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override public void onLayoutChange(View v, int l, int t, int r, int bt, int ol, int ot, int or, int ob) {
@@ -213,6 +219,51 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** No Android bar over cheipOS: it draws its own. */
+    private void immersive() {
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c == null) return;
+        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        c.hide(WindowInsets.Type.systemBars());
+    }
+
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) immersive();
+    }
+
+    /** Volume keys: cheipOS shows its panel, Android's stays hidden. */
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        int code = e.getKeyCode();
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            boolean up = code == KeyEvent.KEYCODE_VOLUME_UP;
+            getSystemService(AudioManager.class).adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                    up ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, 0);
+            send(up ? "k volup" : "k voldown");
+        }
+        return true;
+    }
+
+    /** Whether the phone itself is set to gesture navigation. */
+    private boolean gestures() {
+        return Settings.Secure.getInt(getContentResolver(), "navigation_mode", 0) == 2;
+    }
+
+    /** The SIM as Android sees it: ready, signal, operator. No permission needed. */
+    private void sim() {
+        TelephonyManager t = getSystemService(TelephonyManager.class);
+        boolean ready = t.getSimState() == TelephonyManager.SIM_STATE_READY;
+        int level = 0;
+        try {
+            SignalStrength s = t.getSignalStrength();
+            if (s != null) level = s.getLevel() * 25;
+        } catch (SecurityException e) {
+            Log.w(TAG, "signal", e);
+        }
+        send("s " + (ready ? 1 : 0) + " " + level + " " + t.getNetworkOperatorName().replace('\n', ' '));
+    }
+
     /** Runs `then` with the permissions, asking for them at this first use. */
     private void withPermission(Runnable then, Runnable refused, String... want) {
         runOnUiThread(() -> {
@@ -268,7 +319,10 @@ public class MainActivity extends Activity {
     /** cheipOS's own memory: the shell, this app and the Android apps inside. */
     private final Runnable memory = new Runnable() {
         @Override public void run() {
-            if (input != null) new Thread(() -> measure()).start();
+            if (input != null) {
+                sim();
+                new Thread(() -> measure()).start();
+            }
             clock.postDelayed(this, 10000);
         }
     };
@@ -332,6 +386,7 @@ public class MainActivity extends Activity {
         screen.invalidate();
         resumed = true;
         accelerometer();
+        clock.removeCallbacks(memory);
         clock.post(memory);
         if (previewing != null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             cam.preview("1".equals(previewing));
@@ -393,6 +448,13 @@ public class MainActivity extends Activity {
             if (tag != 'F') throw new IOException("bad frame tag " + tag);
             // the sound pipe exists once the shell is up
             if (first) speaker.start();
+            if (first) {
+                // the shell is up: navigate like the phone does
+                boolean buttons = !gestures();
+                send("n " + (buttons ? 1 : 0));
+                runOnUiThread(() -> stage.buttons(buttons));
+                clock.post(memory);
+            }
             first = false;
             in.readFully(head);
             ByteBuffer hb = ByteBuffer.wrap(head).order(java.nio.ByteOrder.LITTLE_ENDIAN);

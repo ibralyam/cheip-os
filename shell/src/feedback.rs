@@ -21,6 +21,8 @@ pub enum Sound {
     Unplug,
     /// Alarm clock (0 Sunrise, 1 Marimba, 2 Classic)
     Alarm(i32),
+    /// A tap on the screen (only on an Android phone, in ring mode)
+    Tap,
 }
 
 /// The system sounds Eugenio picked (05/12), made in tools at 22 kHz mono
@@ -58,7 +60,7 @@ pub fn notes(s: Sound) -> Vec<(f32, u32, u32, f32)> {
         // Falling, a bit insistent
         Sound::LowBattery => vec![(880.0, 0, 160, 0.45), (659.25, 170, 160, 0.45), (523.25, 340, 380, 0.45)],
         // Soft ticks, as on Android: a few ms of a high note, quiet
-        Sound::Lock => vec![(2100.0, 0, 18, 0.3)],
+        Sound::Lock | Sound::Tap => vec![(2100.0, 0, 18, 0.3)],
         Sound::Unlock => vec![(2600.0, 0, 18, 0.3)],
         Sound::Unplug => vec![(987.77, 0, 120, 0.42), (659.25, 110, 260, 0.4)],
         Sound::Alarm(_) => vec![(523.25, 0, 600, 0.45), (659.25, 250, 600, 0.45), (783.99, 500, 600, 0.45), (1046.5, 750, 1000, 0.45)],
@@ -154,6 +156,7 @@ mod imp {
             Sound::Charge => "charge".to_string(),
             Sound::LowBattery => "lowbattery".to_string(),
             Sound::Lock => "lock".to_string(),
+            Sound::Tap => "tap".to_string(),
             Sound::Unlock => "unlock".to_string(),
             Sound::Unplug => "unplug".to_string(),
             Sound::Alarm(i) => format!("alarm{i}"),
@@ -200,6 +203,14 @@ mod imp {
     /// the haptic after the animation)
     pub fn vibrate(ms: u16) {
         if crate::host::on() {
+            // short buzzes answer a touch: on vibrate mode only
+            let quiet = crate::controller::ui_handle().is_some_and(|ui| {
+                use slint::ComponentHandle;
+                ui.global::<crate::Sys>().get_ringer() != 1
+            });
+            if ms < 40 && quiet {
+                return;
+            }
             return crate::host::send(&format!("vibrate {ms}"));
         }
         use std::sync::mpsc::{channel, Sender};

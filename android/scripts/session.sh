@@ -31,4 +31,10 @@ mkdir -p "$HOME/.cache"
 { pactl list short sinks 2>&1; } > "$HOME/.cache/cheip-sound.log"
 # a browser in a chroot: WebKit cannot build its own sandbox here
 export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
-exec /usr/bin/cheip-android 1>&3 3>&-
+# a new display size restarts the shell: same pipes, same screen
+while :; do
+	rm -f "$XDG_RUNTIME_DIR/gpu-ui-planned"
+	/usr/bin/cheip-android 1>&3 3>&-
+	rc=$?
+	[ -f "$XDG_RUNTIME_DIR/gpu-ui-planned" ] || exit $rc
+done
