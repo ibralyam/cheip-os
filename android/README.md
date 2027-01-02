@@ -64,11 +64,13 @@ Phone report of 2027-01-02 (one rooted phone, KernelSU):
 
 ## Tested on a phone (SM-A528B, Android 16, 2027-01-02)
 
-Works: Bluetooth search, browser, apps from the store and from APK files, vibration (not on every tap).
+Works: general use, Bluetooth search, browser, apps from the store and from APK files, vibration, navigation and status bars.
 
-Failing in that test, changed since and not yet retested: only one Wi-Fi network listed, permissions asked at first start, Android apps looking unlike cheipOS.
+Still open: only one Wi-Fi network listed. DevCheck (`flar2.devcheck`) crashes repeatedly inside cheipOS.
 
-Not done: camera, microphone, auto-rotate and other sensors. DevCheck (`flar2.devcheck`) crashes repeatedly inside cheipOS.
+New and not yet tested on a phone: camera (preview, photo, video), microphone, auto-rotate, vibration on every tap, cheipOS's own memory on the recent apps screen, navigation bar colour, boot log.
+
+Camera and microphone are asked for at first use and closed when cheipOS is not in front. Photos go to Pictures, videos to Movies. Auto-rotate turns the cheipOS shell, not the Android apps inside it.
 
 The package is now `io.github.ibralyam.cheipos`. Uninstall the old `org.cheipos.android` app first.
 

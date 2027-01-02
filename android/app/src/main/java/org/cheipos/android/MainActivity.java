@@ -14,6 +14,8 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.SystemClock;
+import android.os.Looper;
+import android.os.Handler;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -46,6 +48,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Root mode: starts the shell through su, draws its frames, sends touches. */
 public class MainActivity extends Activity {
@@ -60,18 +63,35 @@ public class MainActivity extends Activity {
     private BroadcastReceiver receiver;
     private AppStage stage;
     private final Speaker speaker = new Speaker();
+    private final Mic mic = new Mic();
+    private Cam cam;
+    private final AtomicBoolean frameWaiting = new AtomicBoolean();
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    private boolean wantsAccel, wantsMic;
+    // the preview the shell has open, to bring back after a pause
+    private String previewing;
+    private Runnable afterPermission;
+    private long buzzed;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         screen = new Screen(this);
-        stage = new AppStage(this, this::leaveStage, () -> screen.bitmap);
+        stage = new AppStage(this, this::leaveStage, () -> screen.bitmap, this::send);
         stage.setVisibility(View.GONE);
         FrameLayout root = new FrameLayout(this);
         root.addView(screen);
         root.addView(stage);
         setContentView(root);
         current = this;
+        // frames are dropped, never queued, when the shell is busy
+        cam = new Cam(this, f -> {
+            if (frameWaiting.compareAndSet(false, true)) {
+                send("j " + f);
+                writer.execute(() -> frameWaiting.set(false));
+            }
+        }, photo -> send("J " + photo));
+        banner();
         listen();
         getWindow().getInsetsController().hide(WindowInsets.Type.statusBars());
         // the size is known only after the first layout
@@ -149,7 +169,30 @@ public class MainActivity extends Activity {
     private void event(String what, String value) {
         if ("torch".equals(what)) {
             torch("1".equals(value));
+        } else if ("camera".equals(what)) {
+            previewing = "off".equals(value) ? null : value;
+            if (previewing == null) cam.stop();
+            else withPermission(() -> cam.preview("1".equals(value)), () -> { }, Manifest.permission.CAMERA);
+        } else if ("record".equals(what)) {
+            withPermission(() -> cam.record("1".equals(value)), () -> { },
+                    Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO);
+        } else if ("still".equals(what)) {
+            // "<camera>:<flash>"
+            withPermission(() -> cam.photo(value.startsWith("1"), value.endsWith(":1")), () -> send("J"),
+                    Manifest.permission.CAMERA);
+        } else if ("mic".equals(what)) {
+            wantsMic = !"0".equals(value);
+            if (!wantsMic) mic.stop();
+            else withPermission(mic::start, () -> { }, Manifest.permission.RECORD_AUDIO);
+        } else if ("accel".equals(what)) {
+            wantsAccel = "1".equals(value);
+            runOnUiThread(this::accelerometer);
+        } else if ("rotate".equals(what)) {
+            runOnUiThread(() -> stage.rotated(!"0".equals(value)));
         } else if ("vibrate".equals(what)) {
+            // one tap can ask twice (the control and the screen)
+            if (SystemClock.elapsedRealtime() - buzzed < 80) return;
+            buzzed = SystemClock.elapsedRealtime();
             try {
                 int ms = Math.max(1, Math.min(2000, Integer.parseInt(value)));
                 // a few milliseconds are not felt on many motors
@@ -167,6 +210,85 @@ public class MainActivity extends Activity {
                 }
                 getWindow().setAttributes(p);
             });
+        }
+    }
+
+    /** Runs `then` with the permissions, asking for them at this first use. */
+    private void withPermission(Runnable then, Runnable refused, String... want) {
+        runOnUiThread(() -> {
+            for (String p : want) {
+                if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
+                    afterPermission = () -> {
+                        for (String q : want) {
+                            if (checkSelfPermission(q) != PackageManager.PERMISSION_GRANTED) {
+                                refused.run();
+                                return;
+                            }
+                        }
+                        then.run();
+                    };
+                    requestPermissions(want, 2);
+                    return;
+                }
+            }
+            then.run();
+        });
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] granted) {
+        Runnable r = afterPermission;
+        if (code == 2 && r != null) {
+            afterPermission = null;
+            r.run();
+        }
+    }
+
+    /** Gravity for the shell's auto-rotate, only while it asks. */
+    private final SensorEventListener gravity = new SensorEventListener() {
+        private long at;
+
+        @Override public void onSensorChanged(SensorEvent e) {
+            if (SystemClock.elapsedRealtime() - at < 200) return;
+            at = SystemClock.elapsedRealtime();
+            send(String.format(Locale.ROOT, "a %.2f %.2f %.2f", e.values[0], e.values[1], e.values[2]));
+        }
+
+        @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
+    };
+
+    private boolean resumed;
+
+    private void accelerometer() {
+        SensorManager sm = getSystemService(SensorManager.class);
+        sm.unregisterListener(gravity);
+        Sensor s = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (wantsAccel && resumed && s != null) sm.registerListener(gravity, s, SensorManager.SENSOR_DELAY_NORMAL);
+    }
+
+    /** cheipOS's own memory: the shell, this app and the Android apps inside. */
+    private final Runnable memory = new Runnable() {
+        @Override public void run() {
+            if (input != null) new Thread(() -> measure()).start();
+            clock.postDelayed(this, 10000);
+        }
+    };
+
+    private void measure() {
+        try {
+            int engine = 0;
+            try {
+                engine = getPackageManager().getApplicationInfo(getPackageName() + ".apps", 0).uid;
+            } catch (PackageManager.NameNotFoundException ignored) { }
+            // proportional set size: shared pages are split, not counted twice
+            Process p = Root.start("for d in /proc/[0-9]*; do u=; while read -r k v _; do [ \"$k\" = Uid: ] && { u=$v; break; }; done 2>/dev/null <$d/status; "
+                    + "case $u in 7777|" + getApplicationInfo().uid + "|" + engine + ") cat $d/smaps_rollup 2>/dev/null;; esac; done | "
+                    + "awk '/^Pss:/{s+=$2} END{print int(s/1024)}'");
+            p.getOutputStream().close();
+            String mb = new BufferedReader(new InputStreamReader(p.getInputStream())).readLine();
+            if (mb != null && mb.matches("[0-9]+")) send("r " + mb);
+            p.waitFor();
+        } catch (IOException | InterruptedException e) {
+            Log.w(TAG, "memory", e);
         }
     }
 
@@ -208,10 +330,23 @@ public class MainActivity extends Activity {
         Sensor s = sm.getDefaultSensor(Sensor.TYPE_LIGHT);
         if (s != null) sm.registerListener(light, s, SensorManager.SENSOR_DELAY_NORMAL);
         screen.invalidate();
+        resumed = true;
+        accelerometer();
+        clock.post(memory);
+        if (previewing != null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            cam.preview("1".equals(previewing));
+        }
+        if (wantsMic && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) mic.start();
     }
 
     @Override protected void onPause() {
         getSystemService(SensorManager.class).unregisterListener(light);
+        resumed = false;
+        accelerometer();
+        clock.removeCallbacks(memory);
+        // no camera and no microphone behind the user's back
+        cam.stop();
+        mic.stop();
         super.onPause();
     }
 
@@ -296,6 +431,8 @@ public class MainActivity extends Activity {
         writer.shutdown();
         unregisterReceiver(receiver);
         speaker.stop();
+        mic.stop();
+        cam.stop();
         stage.release();
         super.onDestroy();
     }
@@ -316,6 +453,7 @@ public class MainActivity extends Activity {
             if (l.startsWith("cheip-event ")) {
                 String[] w = l.split(" ");
                 if (w.length == 3) event(w[1], w[2]);
+                else if (w.length == 4) event(w[1], w[2] + ":" + w[3]);
                 continue;
             }
             String all = lastLog + "\n" + l;
@@ -383,6 +521,24 @@ public class MainActivity extends Activity {
 
     private static String q(File f) { return "'" + f.getAbsolutePath().replace("'", "'\\''") + "'"; }
 
+    private void banner() {
+        synchronized (screen) {
+            for (String l : new String[] {
+                    "      _          _        ___  ____  ",
+                    "  ___| |__   ___(_)_ __  / _ \\/ ___| ",
+                    " / __| '_ \\ / _ \\ | '_ \\| | | \\___ \\ ",
+                    "| (__| | | |  __/ | |_) | |_| |___) |",
+                    " \\___|_| |_|\\___|_| .__/ \\___/|____/ ",
+                    "                  |_|     for Android",
+                    "                       ~ ibralyam ~",
+                    ""}) console.add(l);
+        }
+        log("device: " + Build.MANUFACTURER + " " + Build.MODEL + " (" + Build.DEVICE + "), Android " + Build.VERSION.RELEASE
+                + ", API " + Build.VERSION.SDK_INT);
+        log("abi: " + String.join(" ", Build.SUPPORTED_ABIS));
+        log("build: " + Build.FINGERPRINT);
+    }
+
     private final long booted = SystemClock.elapsedRealtime();
     private final ArrayDeque<String> console = new ArrayDeque<>();
 
@@ -393,7 +549,7 @@ public class MainActivity extends Activity {
             for (String l : s.split("\n")) {
                 console.add(String.format(Locale.ROOT, "[%8.3f] %s",
                         (SystemClock.elapsedRealtime() - booted) / 1000.0, l));
-                while (console.size() > 200) console.removeFirst();
+                while (console.size() > 600) console.removeFirst();
             }
         }
         screen.postInvalidate();
@@ -420,9 +576,9 @@ public class MainActivity extends Activity {
                     return;
                 }
             }
-            paint.setColor(0xFF9BE59B);
+            paint.setColor(Color.WHITE);
             paint.setTypeface(Typeface.MONOSPACE);
-            paint.setTextSize(26);
+            paint.setTextSize(22);
             // wrap long lines so that errors can be read in full, newest at the bottom
             List<String> rows = new ArrayList<>();
             synchronized (this) {
@@ -435,11 +591,11 @@ public class MainActivity extends Activity {
                     } while (!l.isEmpty());
                 }
             }
-            int fit = Math.max(1, (getHeight() - 100) / 32);
+            int fit = Math.max(1, (getHeight() - 100) / 26);
             float y = 80;
             for (String l : rows.subList(Math.max(0, rows.size() - fit), rows.size())) {
                 c.drawText(l, 20, y, paint);
-                y += 32;
+                y += 26;
             }
         }
 

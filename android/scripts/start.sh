@@ -106,6 +106,12 @@ if [ -n "$old" ] && grep -q broker.sh /proc/$old/cmdline 2>/dev/null; then kill 
 broker=$!
 echo $broker > /data/local/cheipos/broker.pid
 
+# the boot log: what is really there
+grep " $ROOT" /proc/mounts | while read -r src dst type _; do say "mounted $type ${dst#$ROOT}"; done
+grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo
+echo "cpu: $(grep -c ^processor /proc/cpuinfo) cores, $(getprop ro.soc.model)"
+dmesg 2>/dev/null | tail -n 40
+chroot $ROOT /sbin/apk info -v 2>/dev/null | while read -r pkg; do echo "[ ok ] $pkg"; done
 say "root broker pid $broker, starting cheip-session as uid $UIDN"
 # 3003 = Android's "inet" group: without it no sockets
 set +e

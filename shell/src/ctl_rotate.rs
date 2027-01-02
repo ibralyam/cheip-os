@@ -156,6 +156,10 @@ fn start_sensor() {
     if RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
+    if crate::host::on() {
+        follow_host();
+        return;
+    }
     std::thread::spawn(|| {
         // the driver is a module: at boot it can show up after the shell;
         // a DSP's sensors (iio-sensor-proxy) take longer still
@@ -212,7 +216,24 @@ fn start_sensor() {
     });
 }
 
+/// The phone's accelerometer, sent by the app around the shell
+fn follow_host() {
+    crate::host::send("accel 1");
+    std::thread::spawn(|| {
+        let (mut last, mut same) = (None, 0);
+        while RUNNING.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            if let Some([x, y, z]) = crate::host::accel() {
+                settle(orientation(x, y, z, true), &mut last, &mut same);
+            }
+        }
+    });
+}
+
 fn stop_sensor() {
+    if crate::host::on() && RUNNING.load(Ordering::SeqCst) {
+        crate::host::send("accel 0");
+    }
     RUNNING.store(false, Ordering::SeqCst);
     WANTED.store(0, Ordering::Relaxed);
 }
@@ -232,6 +253,9 @@ fn turn(ui: &AppWindow, deg: u32) {
     }
     #[cfg(feature = "device")]
     i_slint_backend_linuxkms::set_runtime_rotation(deg);
+    if crate::host::on() {
+        crate::host::set_rotation(deg);
+    }
     let sh = ui.global::<Shell>();
     sh.set_landscape(deg == 90 || deg == 270);
     // the new layout starts turned back to where the old one was, smaller

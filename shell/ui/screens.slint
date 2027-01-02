@@ -2765,7 +2765,7 @@ export component SwitcherScreen inherits Rectangle {
         }
         HorizontalLayout {
             y: 38px; height: 12px; spacing: 12px; alignment: start;
-            for l[i] in [{ t: "System " + ram.sysmb + " MB", a: 1.0 }, { t: "Android " + ram.andr + " MB", a: 0.7 }]: HorizontalLayout {
+            for l[i] in [{ t: "System " + ram.sysmb + " MB", a: 1.0 }, { t: Sys.mem-app-name + " " + ram.andr + " MB", a: 0.7 }]: HorizontalLayout {
                 spacing: 4px;
                 visible: i != 1 || ram.andr > 0;
                 Rectangle { width: 8px; height: 8px; y: 2px; border-radius: 4px; background: i == 1 ? ram.tone.mix(#9df0b4, 0.45) : i == 2 ? Theme.tertiary : ram.tone; }

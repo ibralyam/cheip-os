@@ -32,3 +32,79 @@ pub fn set_brightness(v: f32) {
 pub fn brightness() -> Option<f32> {
     *BRIGHTNESS.lock().unwrap_or_else(|e| e.into_inner())
 }
+
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+
+static ACCEL: Mutex<Option<[f32; 3]>> = Mutex::new(None);
+static ROTATION: AtomicU32 = AtomicU32::new(0);
+static PREVIEW: Mutex<Option<Arc<Vec<u8>>>> = Mutex::new(None);
+static STILL: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+
+pub fn set_accel(v: [f32; 3]) {
+    *ACCEL.lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
+}
+
+pub fn accel() -> Option<[f32; 3]> {
+    *ACCEL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Degrees the interface is turned: the bridge draws it that way
+pub fn set_rotation(deg: u32) {
+    ROTATION.store(deg, Ordering::Relaxed);
+    send(&format!("rotate {deg}"));
+}
+
+pub fn rotation() -> u32 {
+    ROTATION.load(Ordering::Relaxed)
+}
+
+/// A JPEG preview frame from the phone's camera (base64 from the app)
+pub fn set_preview(b64: &str) {
+    *PREVIEW.lock().unwrap_or_else(|e| e.into_inner()) = decode(b64).map(Arc::new);
+}
+
+pub fn take_preview() -> Option<Arc<Vec<u8>>> {
+    PREVIEW.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// The full-size photo; empty when the app could not take it
+pub fn set_still(b64: &str) {
+    *STILL.lock().unwrap_or_else(|e| e.into_inner()) = Some(decode(b64).unwrap_or_default());
+}
+
+pub fn take_still() -> Option<Vec<u8>> {
+    STILL.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+fn decode(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(s.len() / 4 * 3);
+    let (mut acc, mut bits) = (0u32, 0);
+    for c in s.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => break,
+            _ => return None,
+        };
+        acc = (acc << 6 | u32::from(v)) & 0xff_ffff;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn base64_from_the_app() {
+        assert_eq!(super::decode("Y2hlaXA="), Some(b"cheip".to_vec()));
+        assert_eq!(super::decode("a b"), None);
+    }
+}

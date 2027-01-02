@@ -4,6 +4,7 @@
 //! `l <lux>`, `k <back|home|power|volup|voldown>`, `q`. End of stdin quits.
 //! Size from CHEIP_ANDROID_SIZE=WxH, scale from SLINT_SCALE_FACTOR.
 
+use slint::platform::software_renderer::RenderingRotation;
 use std::io::{BufRead, Write};
 use std::os::fd::FromRawFd;
 use std::rc::Rc;
@@ -32,7 +33,14 @@ impl EventLoopProxy for Proxy {
     }
 }
 
+fn haptic() {
+    if let Some(ui) = controller::ui_handle() {
+        ui.global::<cheip_shell::Shell>().invoke_haptic();
+    }
+}
+
 struct Bridge {
+    pressed: std::cell::Cell<Option<(f32, f32)>>,
     window: Rc<MinimalSoftwareWindow>,
     start: Instant,
     tx: Sender<Msg>,
@@ -59,10 +67,24 @@ impl Platform for Bridge {
         let (w, h) = (self.w as usize, self.h as usize);
         let mut buf = vec![PremultipliedRgbaColor::default(); w * h];
         let mut bytes = Vec::with_capacity(w * h * 4 + 17);
+        let mut turned = 0;
         loop {
             slint::platform::update_timers_and_animations();
+            // auto-rotate: the window lies down, the frame keeps its size
+            let rotation = cheip_shell::host::rotation();
+            if rotation != turned {
+                turned = rotation;
+                let size = if rotation % 180 == 0 { (self.w, self.h) } else { (self.h, self.w) };
+                self.window.set_size(slint::PhysicalSize::new(size.0, size.1));
+                self.window.request_redraw();
+            }
             let mut dirty = None;
             self.window.draw_if_needed(|r| {
+                r.set_rendering_rotation(match turned {
+                    90 => RenderingRotation::Rotate90,
+                    270 => RenderingRotation::Rotate270,
+                    _ => RenderingRotation::NoRotation,
+                });
                 let region = r.render(&mut buf, w);
                 let (o, s) = (region.bounding_box_origin(), region.bounding_box_size());
                 dirty = Some((o.x.max(0) as usize, o.y.max(0) as usize, s.width as usize, s.height as usize));
@@ -112,7 +134,13 @@ impl Bridge {
         match p.as_slice() {
             ["t", kind, x, y] => {
                 let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) else { return true };
-                let position = LogicalPosition::new(x / self.scale, y / self.scale);
+                let (x, y) = (x / self.scale, y / self.scale);
+                let (sw, sh) = (self.w as f32 / self.scale, self.h as f32 / self.scale);
+                let position = match cheip_shell::host::rotation() {
+                    90 => LogicalPosition::new(y, sw - x),
+                    270 => LogicalPosition::new(sh - y, x),
+                    _ => LogicalPosition::new(x, y),
+                };
                 let button = PointerEventButton::Left;
                 let ev = match *kind {
                     "0" => WindowEvent::PointerPressed { position, button },
@@ -121,6 +149,16 @@ impl Bridge {
                 };
                 cheip_shell::keys::touch_activity();
                 self.window.dispatch_event(ev);
+                // every tap is felt, not only the controls that ask for it
+                match *kind {
+                    "0" => self.pressed.set(Some((x, y))),
+                    "2" => {
+                        if self.pressed.take().is_some_and(|(px, py)| (px - x).abs() < 12.0 && (py - y).abs() < 12.0) {
+                            haptic();
+                        }
+                    }
+                    _ => {}
+                }
                 if *kind == "2" {
                     self.window.dispatch_event(WindowEvent::PointerExited);
                 }
@@ -140,6 +178,20 @@ impl Bridge {
             ["l", lux] => {
                 if let Ok(v) = lux.parse() {
                     cheip_shell::host::set_light(v);
+                }
+            }
+            ["h"] => haptic(),
+            ["a", x, y, z] => {
+                if let (Ok(x), Ok(y), Ok(z)) = (x.parse(), y.parse(), z.parse()) {
+                    cheip_shell::host::set_accel([x, y, z]);
+                }
+            }
+            ["j", frame] => cheip_shell::host::set_preview(frame),
+            ["J", photo] => cheip_shell::host::set_still(photo),
+            ["J"] => cheip_shell::host::set_still(""),
+            ["r", mb] => {
+                if let (Ok(mb), Some(ui)) = (mb.parse(), controller::ui_handle()) {
+                    ui.global::<cheip_shell::Sys>().set_mem_android(mb);
                 }
             }
             ["q"] => return false,
@@ -165,6 +217,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let (tx, rx) = channel();
     let window = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
     slint::platform::set_platform(Box::new(Bridge {
+        pressed: Default::default(),
         window: window.clone(),
         start: Instant::now(),
         tx: tx.clone(),
@@ -179,6 +232,7 @@ fn main() -> Result<(), slint::PlatformError> {
     window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: scale });
     window.set_size(slint::PhysicalSize::new(w, h));
     ui.global::<cheip_shell::Theme>().set_lite(true);
+    ui.global::<cheip_shell::Sys>().set_mem_app_name("cheipOS".into());
     let store = Store::open(Store::data_dir());
     let state = controller::wire(&ui, store, chrono::Local::now().naive_local(), true);
     let _timers = controller::start_timers(&ui, &state);

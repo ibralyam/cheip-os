@@ -1958,7 +1958,10 @@ fn push_hw(ui: &AppWindow) {
             planned_restart();
         }
     }
-    s.set_mem_android(hw.mem_android);
+    // on an Android phone the app around the shell measures cheipOS itself
+    if !crate::host::on() {
+        s.set_mem_android(hw.mem_android);
+    }
     {
         // swap counted with the RAM on the recent apps bar and the widgets
         let (zu, zt, fu, ft) = crate::system::swap_parts();
@@ -3199,7 +3202,8 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         // a short buzz on every tap, unless turned off in Sound & vibration
         ui.global::<Shell>().on_haptic(|| {
             let on = shared().and_then(|st| st.try_borrow().ok().map(|s| s.store.data.prefs.get("p_touchvib").map(|v| v != "0").unwrap_or(true))).unwrap_or(true);
-            if on {
+            // vibrate mode: every tap is felt, whatever the touch setting says
+            if on || ui_handle().is_some_and(|ui| ui.global::<Sys>().get_ringer() == 1) {
                 crate::feedback::vibrate(6);
             }
         });

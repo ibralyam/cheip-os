@@ -6,6 +6,8 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.view.PixelCopy;
+import android.view.Surface;
 import android.graphics.Color;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
@@ -16,9 +18,11 @@ import android.widget.LinearLayout;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
+import java.util.function.Consumer;
 
 /**
  * The inside of the cage: a virtual display drawn in cheipOS's own window.
@@ -35,6 +39,12 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
             | DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY | 1 << 6 | 1 << 8;
 
     private final SurfaceView surface;
+    private View status;
+    private LinearLayout bar;
+    private boolean turned;
+    private int navColor = 0xFF141414;
+    private float downX, downY;
+    private final Runnable sample = this::sample;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private VirtualDisplay display;
     private volatile OutputStream injector;
@@ -42,7 +52,7 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
     private String waiting;
     private boolean ready;
 
-    AppStage(Context c, Runnable home, Supplier<Bitmap> shell) {
+    AppStage(Context c, Runnable home, Supplier<Bitmap> frame, Consumer<String> shell) {
         super(c);
         setOrientation(VERTICAL);
         setBackgroundColor(Color.BLACK);
@@ -52,7 +62,7 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
             private final Rect from = new Rect(), to = new Rect();
 
             @Override protected void onDraw(Canvas canvas) {
-                Bitmap b = shell.get();
+                Bitmap b = frame.get();
                 if (b == null) return;
                 from.set(0, 0, b.getWidth(), STATUS_ROWS);
                 to.set(0, 0, getWidth(), getHeight());
@@ -65,15 +75,24 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
             }
         };
         addView(status);
+        this.status = status;
         surface = new SurfaceView(c);
         surface.getHolder().addCallback(this);
-        surface.setOnTouchListener((v, e) -> { touch(e); return true; });
+        surface.setOnTouchListener((v, e) -> { touch(e);
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                downX = e.getX();
+                downY = e.getY();
+            } else if (e.getActionMasked() == MotionEvent.ACTION_UP
+                    && Math.hypot(e.getX() - downX, e.getY() - downY) < 12 * dp) {
+                shell.accept("h");
+            }
+            return true; });
         addView(surface, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-        LinearLayout bar = new LinearLayout(c);
-        bar.setBackgroundColor(0xFF141414);
-        bar.addView(button(c, BACK, this::back), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
-        bar.addView(button(c, HOME, home), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
-        bar.addView(button(c, RECENTS, () -> { home.run(); send("k recents"); }),
+        bar = new LinearLayout(c);
+        bar.setBackgroundColor(navColor);
+        bar.addView(button(c, BACK, () -> { shell.accept("h"); back(); }), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        bar.addView(button(c, HOME, () -> { shell.accept("h"); home.run(); }), new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+        bar.addView(button(c, RECENTS, () -> { shell.accept("h"); home.run(); shell.accept("k recents"); }),
                 new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
         addView(bar, new LayoutParams(LayoutParams.MATCH_PARENT, Math.round(48 * dp)));
     }
@@ -86,7 +105,7 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
             @Override protected void onDraw(Canvas canvas) {
                 float u = getResources().getDisplayMetrics().density;
                 float x = getWidth() / 2f, y = getHeight() / 2f;
-                p.setColor(0xFFE3E3E3);
+                p.setColor(Color.luminance(navColor) > 0.5f ? 0xFF1F1F1F : 0xFFE3E3E3);
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(2.5f * u);
                 p.setStrokeJoin(Paint.Join.ROUND);
@@ -107,10 +126,41 @@ final class AppStage extends LinearLayout implements SurfaceHolder.Callback {
         return v;
     }
 
+    /** The bar takes the colour of the app's bottom edge, like Android's does. */
+    private void sample() {
+        removeCallbacks(sample);
+        if (getVisibility() != VISIBLE || !isAttachedToWindow()) return;
+        Surface s = surface.getHolder().getSurface();
+        if (ready && s.isValid() && surface.getWidth() > 0 && surface.getHeight() > 4) {
+            Bitmap row = Bitmap.createBitmap(9, 1, Bitmap.Config.ARGB_8888);
+            Rect from = new Rect(0, surface.getHeight() - 3, surface.getWidth(), surface.getHeight() - 1);
+            PixelCopy.request(s, from, row, result -> {
+                if (result != PixelCopy.SUCCESS) return;
+                int[] px = new int[9];
+                row.getPixels(px, 0, 9, 0, 0, 9, 1);
+                // the middle value: one odd pixel does not decide
+                Arrays.sort(px);
+                int color = px[4] | 0xFF000000;
+                if (color == navColor) return;
+                navColor = color;
+                bar.setBackgroundColor(color);
+                for (int i = 0; i < bar.getChildCount(); i++) bar.getChildAt(i).invalidate();
+            }, getHandler());
+        }
+        postDelayed(sample, 500);
+    }
+
+    /** With the shell turned, the top of its frame is not its status bar. */
+    void rotated(boolean turned) {
+        this.turned = turned;
+        status.setVisibility(turned ? GONE : VISIBLE);
+    }
+
     /** Shows the stage and opens an app of the engine on its display. */
     void open(String pkg) {
         setVisibility(VISIBLE);
-        getChildAt(0).invalidate();
+        status.invalidate();
+        post(sample);
         waiting = "am start -n io.github.ibralyam.cheipos.apps/org.cheipos.android.apps.Open --es pkg " + Root.quote(pkg) + " --display ";
         if (ready) launch();
     }

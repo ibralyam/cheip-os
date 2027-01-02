@@ -92,6 +92,16 @@ impl CamInfo {
 /// (the camera sensors; the camss blocks have none). Rear first, the main
 /// lens before the others.
 pub fn list() -> Vec<CamInfo> {
+    // the app around the shell has the phone's cameras
+    if crate::host::on() {
+        return [(false, 90), (true, 270)]
+            .into_iter()
+            .map(|(front, rotation)| {
+                let n = u8::from(front);
+                CamInfo { id: format!("host:{n}"), front, rotation, model: "phone".into(), max: (0, 0), dev: Some(format!("host:{n}")), focus_dev: None }
+            })
+            .collect();
+    }
     let mut out = Vec::new();
     let Ok(dir) = std::fs::read_dir("/sys/class/video4linux") else { return out };
     for e in dir.flatten() {
@@ -517,7 +527,9 @@ mod real {
 
     /// The running camera: preview only, or preview and recording
     pub struct Preview {
-        pipe: gst::Pipeline,
+        pipe: Option<gst::Pipeline>,
+        // the phone's camera behind the app: its frame thread runs until set
+        stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
         pub recording: bool,
         started: Instant,
     }
@@ -536,6 +548,9 @@ mod real {
         where
             F: Fn(u32, u32, Vec<u8>) + Send + Sync + 'static,
         {
+            if let Some(n) = cam.id.strip_prefix("host:") {
+                return Ok(Self::host(n, rot, mirror, rec.is_some(), on_frame));
+            }
             if !media::gst_ready() {
                 return Err("GStreamer not available".into());
             }
@@ -619,7 +634,40 @@ mod real {
                 gst::Element::link_many([&src, &caps, sink.upcast_ref()]).map_err(|e| e.to_string())?;
             }
             pipe.set_state(gst::State::Playing).map_err(|e| format!("camera did not start: {e}"))?;
-            Ok(Preview { pipe, recording, started: Instant::now() })
+            Ok(Preview { pipe: Some(pipe), stop: None, recording, started: Instant::now() })
+        }
+
+        /// Recording is done by the app (the phone's own encoder and mic)
+        fn host<F>(n: &str, rot: u32, mirror: bool, recording: bool, on_frame: F) -> Self
+        where
+            F: Fn(u32, u32, Vec<u8>) + Send + Sync + 'static,
+        {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            crate::host::send(&format!("{} {n}", if recording { "record" } else { "camera" }));
+            let stop = std::sync::Arc::new(AtomicBool::new(false));
+            let flag = stop.clone();
+            std::thread::spawn(move || {
+                while !flag.load(Ordering::Relaxed) {
+                    let Some(jpeg) = crate::host::take_preview() else {
+                        std::thread::sleep(Duration::from_millis(20));
+                        continue;
+                    };
+                    let Ok(img) = image::load_from_memory(&jpeg) else { continue };
+                    let img = img.into_rgba8();
+                    let (w, h) = img.dimensions();
+                    let (w, h, data) = turn(w, h, img.into_raw(), rot, mirror);
+                    let (w, h, data) = super::apply_zoom_rgba(w, h, data, super::zoom());
+                    on_frame(w, h, data);
+                }
+            });
+            Preview { pipe: None, stop: Some(stop), recording, started: Instant::now() }
+        }
+
+        fn end_host(&mut self) {
+            if let Some(stop) = self.stop.take() {
+                stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                crate::host::send("camera off");
+            }
         }
 
         pub fn elapsed(&self) -> Duration {
@@ -628,7 +676,7 @@ mod real {
 
         /// The first error on the bus, if any
         pub fn error(&self) -> Option<String> {
-            let bus = self.pipe.bus()?;
+            let bus = self.pipe.as_ref()?.bus()?;
             while let Some(msg) = bus.pop() {
                 if let gst::MessageView::Error(e) = msg.view() {
                     return Some(format!("{} ({})", e.error(), e.debug().map(|d| d.to_string()).unwrap_or_default()));
@@ -638,20 +686,25 @@ mod real {
         }
 
         /// End the file cleanly (the muxer writes its index on EOS), then stop
-        pub fn finish(self) {
+        pub fn finish(mut self) {
+            self.end_host();
+            let Some(pipe) = &self.pipe else { return };
             if self.recording {
-                self.pipe.send_event(gst::event::Eos::new());
-                if let Some(bus) = self.pipe.bus() {
+                pipe.send_event(gst::event::Eos::new());
+                if let Some(bus) = pipe.bus() {
                     let _ = bus.timed_pop_filtered(gst::ClockTime::from_seconds(5), &[gst::MessageType::Eos, gst::MessageType::Error]);
                 }
             }
-            let _ = self.pipe.set_state(gst::State::Null);
+            let _ = pipe.set_state(gst::State::Null);
         }
     }
 
     impl Drop for Preview {
         fn drop(&mut self) {
-            let _ = self.pipe.set_state(gst::State::Null);
+            self.end_host();
+            if let Some(pipe) = &self.pipe {
+                let _ = pipe.set_state(gst::State::Null);
+            }
         }
     }
 
@@ -662,6 +715,20 @@ mod real {
         /// `light` turns the torch/flash on after the first sensor frame
         /// (turning it on before stream start faults the shared camera rails).
         pub fn grab(cam: &CamInfo, settle: u32, light: bool) -> Result<(u32, u32, Vec<u8>), String> {
+            if let Some(n) = cam.id.strip_prefix("host:") {
+                crate::host::take_still();
+                crate::host::send(&format!("still {n} {}", u8::from(light)));
+                let t0 = Instant::now();
+                while t0.elapsed() < Duration::from_secs(10) {
+                    if let Some(jpeg) = crate::host::take_still() {
+                        let img = image::load_from_memory(&jpeg).map_err(|e| format!("phone camera: {e}"))?.into_rgba8();
+                        let (w, h) = img.dimensions();
+                        return Ok((w, h, img.into_raw()));
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                return Err("the phone camera did not answer".into());
+            }
             if !media::gst_ready() {
                 return Err("GStreamer not available".into());
             }
