@@ -180,6 +180,16 @@ export component AppWindow inherits Window {
         else { rotwrap.into-switcher(); }
     }
 
+    property <bool> lock-again: Shell.from-lock && (!Shell.app-open || Shell.app-id != "camera" || Shell.screen != ScreenId.home || Shell.controls-open);
+    changed lock-again => {
+        if (self.lock-again) {
+            Shell.from-lock = false;
+            Shell.controls-open = false;
+            if (Shell.app-open) { Shell.close-app(); }
+            Shell.screen = ScreenId.lock;
+        }
+    }
+
     rotwrap := Rectangle {
     width: root.width; height: root.height;
     transform-rotation: Shell.rot-from * 1deg;

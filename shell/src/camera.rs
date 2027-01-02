@@ -655,7 +655,11 @@ mod real {
             F: Fn(u32, u32, Vec<u8>) + Send + Sync + 'static,
         {
             use std::sync::atomic::{AtomicBool, Ordering};
-            crate::host::send(&format!("{} {n}", if recording { "record" } else { "camera" }));
+            if recording {
+                crate::host::send(&format!("record {}", crate::host::record_of(n)));
+            } else {
+                crate::host::send(&format!("camera {n}"));
+            }
             let stop = std::sync::Arc::new(AtomicBool::new(false));
             let flag = stop.clone();
             std::thread::spawn(move || {

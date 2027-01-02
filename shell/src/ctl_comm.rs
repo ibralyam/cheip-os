@@ -962,11 +962,44 @@ pub fn timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
     calls.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(1),
-        with!(ui, st, |ui, s| {
-            if !s.modem_ok {
+        with!(ui, st, |_ui, s| {
+            if !s.modem_ok || ASKING_CALLS.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 return;
             }
-            let list = modem::calls();
+            std::thread::spawn(|| {
+                let list = modem::calls();
+                let _ = slint::invoke_from_event_loop(move || {
+                    ASKING_CALLS.store(false, std::sync::atomic::Ordering::SeqCst);
+                    let (Some(ui), Some(st)) = (crate::controller::ui_handle(), crate::controller::shared()) else { return };
+                    let Ok(mut s) = st.try_borrow_mut() else { return };
+                    on_calls(&ui, &mut s, list);
+                });
+            });
+        }),
+    );
+    let sms = slint::Timer::default();
+    sms.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_secs(15),
+        with!(ui, st, |_ui, s| {
+            if s.modem_ok {
+                std::thread::spawn(|| {
+                    let list = modem::received_sms();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        let (Some(ui), Some(st)) = (crate::controller::ui_handle(), crate::controller::shared()) else { return };
+                        let Ok(mut s) = st.try_borrow_mut() else { return };
+                        store_incoming(&ui, &mut s, list);
+                    });
+                });
+            }
+        }),
+    );
+    vec![status, calls, sms]
+}
+
+static ASKING_CALLS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn on_calls(ui: &AppWindow, s: &mut State, list: Vec<modem::Call>) {
             let active = list.into_iter().find(|c| c.state != "terminated" && c.state != "unknown");
             match (s.call.is_some(), active) {
                 (false, Some(c)) if c.incoming && c.state == "ringing-in" && s.store.is_blocked(&c.number) => {
@@ -974,7 +1007,7 @@ pub fn timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
                     if REJECTED.with(|r| r.replace(c.path.clone())) != c.path {
                         let path = c.path.clone();
                         std::thread::spawn(move || modem::hangup(&path));
-                        log_blocked(&ui, &mut s, &c.number);
+                        log_blocked(ui, s, &c.number);
                     }
                     return;
                 }
@@ -992,26 +1025,12 @@ pub fn timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
                     }
                 }
                 (true, None) => {
-                    end_call(&ui, &mut s);
+                    end_call(ui, s);
                     return;
                 }
                 _ => return,
             }
-            show_call(&ui, &mut s);
-        }),
-    );
-    let sms = slint::Timer::default();
-    sms.start(
-        slint::TimerMode::Repeated,
-        std::time::Duration::from_secs(15),
-        with!(ui, st, |ui, s| {
-            if s.modem_ok {
-                let list = modem::received_sms();
-                store_incoming(&ui, &mut s, list);
-            }
-        }),
-    );
-    vec![status, calls, sms]
+            show_call(ui, s);
 }
 
 /// Reads a .vcf (off the interface thread) and adds its contacts: Contacts >

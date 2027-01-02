@@ -56,6 +56,13 @@ for m in Pictures:Pictures DCIM:DCIM Movies:Movies Music:Music Documents:Documen
 	mkdir -p $d
 	mount -o bind $s $d || echo "cannot show ${m#*:}"
 done
+# the SD card, if there is one in at start
+for s in /mnt/media_rw/*-*; do
+	[ -d "$s" ] || continue
+	mkdir -p $ROOT/home/cheip/SDCard
+	mount -o bind "$s" $ROOT/home/cheip/SDCard || echo "cannot show the SD card"
+	break
+done
 
 say "userland $(cat $ROOT/etc/alpine-release 2>/dev/null) (Alpine), shared folders mounted"
 # videos an earlier version saved unreadable

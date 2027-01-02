@@ -88,16 +88,29 @@ fn total_rot(cam: &CamInfo, ui_rot: u32) -> u32 {
     (cam.rotation + 360 - ui_rot % 360) % 360
 }
 
+/// The lenses of one side, as the pills show them: ultrawide, main, tele, macro
+fn side_of(s: &St, front: bool) -> Vec<usize> {
+    let mut v: Vec<usize> = (0..s.cams.len()).filter(|&i| s.cams[i].front == front).collect();
+    v.sort_by_key(|&i| match s.cams[i].model.as_str() {
+        "ultra" => 0,
+        "tele" => 2,
+        "macro" => 3,
+        _ => 1,
+    });
+    v
+}
+
 fn push_labels(ui: &AppWindow, s: &St) {
     let c = ui.global::<Cam>();
     let Some(cam) = s.cams.get(s.idx) else { return };
     let mp = cam.mp();
     c.set_label(if mp > 0 { format!("{mp} MP · 4:3").into() } else { "4:3".into() });
     c.set_front(cam.front);
+    c.set_fps(crate::host::fps_label(cam.id.trim_start_matches("host:")).into());
     let rears = s.cams.iter().filter(|c| !c.front).count();
     c.set_lens(if !cam.front && rears > 1 { cam.lens_label().into() } else { "".into() });
     // every lens on the side in use, as pills over the picture
-    let side: Vec<usize> = (0..s.cams.len()).filter(|&i| s.cams[i].front == cam.front).collect();
+    let side = side_of(s, cam.front);
     if side.len() > 1 {
         let labels: Vec<slint::SharedString> = side.iter().map(|&i| s.cams[i].lens_label().into()).collect();
         c.set_lens_cur(side.iter().position(|&i| i == s.idx).unwrap_or(0) as i32);
@@ -481,6 +494,7 @@ fn switch_to(ui: &AppWindow, idx: usize) {
         camera::set_torch(false);
         s.idx = idx;
         camera::set_zoom(100);
+        crate::host::set_zoom(1.0);
         if !s.cams[idx].front {
             s.rear = idx;
         }
@@ -588,7 +602,7 @@ pub fn wire(ui: &AppWindow, live: bool) {
         let action = ST.with(|st| {
             let s = st.borrow();
             let front = s.cams.get(s.idx)?.front;
-            let side: Vec<usize> = (0..s.cams.len()).filter(|&k| s.cams[k].front == front).collect();
+            let side = side_of(&s, front);
             if side.len() > 1 {
                 side.get(i.max(0) as usize).copied().map(Pick::Camera)
             } else {
@@ -604,6 +618,20 @@ pub fn wire(ui: &AppWindow, live: bool) {
             }
             None => {}
         }
+    });
+    c.on_pinch(|factor, start| {
+        if crate::host::on() {
+            crate::host::pinch(factor, start);
+        }
+    });
+    c.on_fps_next(|| {
+        let Some(ui) = ui_handle() else { return };
+        ST.with(|st| {
+            let s = st.borrow();
+            if let Some(cam) = s.cams.get(s.idx) {
+                ui.global::<Cam>().set_fps(crate::host::next_fps(cam.id.trim_start_matches("host:")));
+            }
+        });
     });
     c.on_flip(|| {
         let Some(ui) = ui_handle() else { return };
@@ -658,7 +686,8 @@ pub fn wire(ui: &AppWindow, live: bool) {
     c.on_open_last(|| {
         // on an Android phone: the viewer, with every earlier photo and video
         // one swipe away
-        if crate::host::on() {
+        // over the lock screen only the last shot is shown, not the files
+        if crate::host::on() && !ui_handle().is_some_and(|ui| ui.global::<Shell>().get_from_lock()) {
             let Some(ui) = ui_handle() else { return };
             if let Some(shared) = crate::controller::shared() {
                 let mut st = shared.borrow_mut();

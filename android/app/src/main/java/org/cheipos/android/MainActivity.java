@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Resources;
+import android.database.ContentObserver;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -79,10 +81,10 @@ public class MainActivity extends Activity {
     private String previewing;
     private Runnable afterPermission;
     private long buzzed;
+    private volatile boolean touching;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         screen = new Screen(this);
         stage = new AppStage(this, this::leaveStage, this::send);
         stage.setVisibility(View.GONE);
@@ -104,7 +106,7 @@ public class MainActivity extends Activity {
         };
         turn(false);
         cam = new Cam(this, f -> {
-            if (frameWaiting.compareAndSet(false, true)) {
+            if (!touching && frameWaiting.compareAndSet(false, true)) {
                 send("j " + f);
                 writer.execute(() -> frameWaiting.set(false));
             }
@@ -198,7 +200,8 @@ public class MainActivity extends Activity {
             if (previewing == null) cam.stop();
             else withPermission(() -> cam.preview(value), () -> { }, Manifest.permission.CAMERA);
         } else if ("record".equals(what)) {
-            withPermission(() -> cam.record(value), () -> { },
+            int at = value.indexOf(':');
+            withPermission(() -> cam.record(value.substring(0, at), Integer.parseInt(value.substring(at + 1))), () -> { },
                     Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO);
         } else if ("still".equals(what)) {
             // "<camera>:<flash>"
@@ -224,18 +227,68 @@ public class MainActivity extends Activity {
                         ? VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
                         : VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
             } catch (NumberFormatException ignored) { }
+        } else if ("zoom".equals(what)) {
+            cam.zoom(Float.parseFloat(value));
+        } else if ("alive".equals(what)) {
+            alive = SystemClock.elapsedRealtime();
         } else if ("brightness".equals(what)) {
-            runOnUiThread(() -> {
-                WindowManager.LayoutParams p = getWindow().getAttributes();
-                try {
-                    p.screenBrightness = Math.max(0.02f, Math.min(1f, Float.parseFloat(value)));
-                } catch (NumberFormatException e) {
-                    return;
-                }
-                getWindow().setAttributes(p);
-            });
+            // the phone's own slider: both show the same level
+            try {
+                float f = Math.max(0.02f, Math.min(1f, Float.parseFloat(value)));
+                int raw = Math.max(1, Math.round(linear(f) * brightest()));
+                written = raw;
+                root.execute(() -> Root.run("settings put system screen_brightness " + raw));
+            } catch (NumberFormatException e) {
+                Log.w(TAG, "brightness", e);
+            }
         }
     }
+
+    // Android's slider is not linear: the curve it uses (BrightnessUtils)
+    private static float linear(float slider) {
+        double v = slider <= 0.5 ? Math.pow(slider / 0.5, 2) : Math.exp((slider - 0.55991073) / 0.17883277) + 0.28466892;
+        return (float) Math.max(0, Math.min(1, v / 12));
+    }
+
+    private static float slider(float linear) {
+        double v = linear * 12;
+        return (float) (v <= 1 ? Math.sqrt(v) * 0.5 : 0.17883277 * Math.log(v - 0.28466892) + 0.55991073);
+    }
+
+    private static int brightest() {
+        int id = Resources.getSystem().getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android");
+        return id == 0 ? 255 : Resources.getSystem().getInteger(id);
+    }
+
+    private volatile int written = -1;
+
+    private void tellBrightness() {
+        int raw = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, -1);
+        // not our own write coming back
+        if (raw < 0 || Math.abs(raw - written) <= 1) return;
+        written = -1;
+        send(String.format(Locale.ROOT, "b %.3f", slider((float) raw / brightest())));
+    }
+
+    private final ContentObserver brightness = new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override public void onChange(boolean self) { tellBrightness(); }
+    };
+
+    private long alive;
+
+    /** A stuck shell must not keep Android's gestures off. */
+    private final Runnable watch = new Runnable() {
+        @Override public void run() {
+            navigation();
+            // Android's screen timeout rules, except over the camera and Android apps
+            if (previewing != null || stage.getVisibility() == View.VISIBLE) {
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            } else {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+            clock.postDelayed(this, 2000);
+        }
+    };
 
     /** No Android bar over cheipOS: it draws its own. */
     private void immersive() {
@@ -293,7 +346,7 @@ public class MainActivity extends Activity {
 
     /** Android's gestures work on cheipOS's home screen; elsewhere cheipOS's do. */
     private void navigation() {
-        boolean block = resumed && up && gestureNav && !(shellHome && stage.getVisibility() != View.VISIBLE);
+        boolean block = resumed && up && gestureNav && SystemClock.elapsedRealtime() - alive < 7000 && !(shellHome && stage.getVisibility() != View.VISIBLE);
         if (block == blocked) return;
         blocked = block;
         radios(block ? "block" : "free");
@@ -456,6 +509,10 @@ public class MainActivity extends Activity {
         navigation();
         watchPower();
         orientation.enable();
+        getContentResolver().registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, brightness);
+        if (up) tellBrightness();
+        clock.removeCallbacks(watch);
+        clock.post(watch);
         clock.removeCallbacks(memory);
         clock.post(memory);
         if (previewing != null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -470,6 +527,10 @@ public class MainActivity extends Activity {
         accelerometer();
         navigation();
         orientation.disable();
+        getContentResolver().unregisterContentObserver(brightness);
+        clock.removeCallbacks(watch);
+        // the screen went off: cheipOS locks too
+        if (!getSystemService(PowerManager.class).isInteractive()) send("lock");
         clock.removeCallbacks(powerHeld);
         if (keys != null) keys.destroy();
         keys = null;
@@ -531,8 +592,11 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     gestureNav = !buttons;
                     up = true;
+                    alive = SystemClock.elapsedRealtime();
                     navigation();
                     turn(true);
+                    written = -1;
+                    tellBrightness();
                 });
                 send("n " + (buttons ? 1 : 0));
                 runOnUiThread(() -> stage.buttons(buttons));
@@ -675,8 +739,7 @@ public class MainActivity extends Activity {
             " ##          | | | |  __/ | |_) | |_| |___) |",
             " '##.    .#. |_| |_|\\___|_| .__/ \\___/|____/",
             "   '-####-'               |_|",
-            "",
-            "          for Android ~ ibralyam ~",
+            "              for Android          ~ Ibralyam ~",
             "",
     };
 
@@ -768,6 +831,7 @@ public class MainActivity extends Activity {
 
         @Override public boolean onTouchEvent(MotionEvent e) {
             int a = e.getActionMasked();
+            touching = a != MotionEvent.ACTION_UP && a != MotionEvent.ACTION_CANCEL;
             int kind = a == MotionEvent.ACTION_DOWN ? 0 : a == MotionEvent.ACTION_MOVE ? 1
                     : a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL ? 2 : -1;
             if (kind >= 0) {

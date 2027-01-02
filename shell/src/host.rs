@@ -28,6 +28,11 @@ pub fn set_brightness(v: f32) {
     send(&format!("brightness {v:.3}"));
 }
 
+/// The phone's own level, as Android says it changed
+pub fn seen_brightness(v: f32) {
+    *BRIGHTNESS.lock().unwrap_or_else(|e| e.into_inner()) = Some(v.clamp(0.02, 1.0));
+}
+
 /// None until the slider was moved: Android's own level stays
 pub fn brightness() -> Option<f32> {
     *BRIGHTNESS.lock().unwrap_or_else(|e| e.into_inner())
@@ -51,6 +56,55 @@ pub fn add_camera(id: &str, front: bool, rotation: u32, lens: &str, mp: u32) {
 
 pub fn cameras() -> Vec<(String, bool, u32, String, u32)> {
     CAMERAS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Frame rates a camera records at: id, rates, the one chosen
+static FPS: Mutex<Vec<(String, Vec<u32>, usize)>> = Mutex::new(Vec::new());
+static ZOOM: Mutex<(f32, f32)> = Mutex::new((1.0, 1.0));
+
+pub fn set_fps(id: &str, rates: Vec<u32>) {
+    let mut f = FPS.lock().unwrap_or_else(|e| e.into_inner());
+    f.retain(|x| x.0 != id);
+    f.push((id.into(), rates, 0));
+}
+
+fn fps_of(id: &str) -> Option<u32> {
+    let f = FPS.lock().unwrap_or_else(|e| e.into_inner());
+    f.iter().find(|x| x.0 == id).filter(|x| x.1.len() > 1).map(|x| x.1[x.2])
+}
+
+pub fn fps_label(id: &str) -> String {
+    fps_of(id).map_or_else(String::new, |f| format!("{f} fps"))
+}
+
+pub fn next_fps(id: &str) -> slint::SharedString {
+    if let Some(x) = FPS.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().find(|x| x.0 == id) {
+        x.2 = (x.2 + 1) % x.1.len();
+    }
+    fps_label(id).into()
+}
+
+/// The camera to record with, and how fast
+pub fn record_of(id: &str) -> String {
+    format!("{id}:{}", fps_of(id).unwrap_or(30))
+}
+
+pub fn set_zoom(z: f32) {
+    ZOOM.lock().unwrap_or_else(|e| e.into_inner()).0 = z;
+}
+
+/// Free zoom: the camera itself zooms, as far as it can
+pub fn pinch(factor: f32, start: bool) {
+    let mut z = ZOOM.lock().unwrap_or_else(|e| e.into_inner());
+    if start {
+        z.1 = z.0;
+        return;
+    }
+    let to = (z.1 * factor).clamp(1.0, 100.0);
+    if (to - z.0).abs() >= 0.05 {
+        z.0 = to;
+        send(&format!("zoom {to:.2}"));
+    }
 }
 
 static SIM: Mutex<Option<(bool, i32, String)>> = Mutex::new(None);

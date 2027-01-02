@@ -3007,6 +3007,9 @@ const TIMEOUTS: [u64; 6] = [15, 30, 60, 120, 300, 0];
 /// Every second: turn the screen off after the chosen time without touches
 fn screen_timeout_tick(ui: &AppWindow) {
     let Some(st) = shared() else { return };
+    if crate::host::on() {
+        return;
+    }
     let idx = ui.global::<Sys>().get_screen_timeout().clamp(0, 5) as usize;
     let limit = TIMEOUTS[idx];
     if limit == 0 {
@@ -3715,6 +3718,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             capture_app(&ui);
         }
         crate::ctl_files::leave_video(&ui, &mut s);
+        s.fx.from_camera = false;
         ui.global::<Shell>().set_app_open(false);
         #[cfg(feature = "native")]
         crate::ctl_wl::hide(&ui);

@@ -300,6 +300,8 @@ export global Shell {
     in property <bool> charge-anim: false;
     in-out property <bool> controls-open: false;
     in-out property <bool> app-open: false;
+    // the camera was opened from the lock screen, without the PIN
+    in-out property <bool> from-lock: false;
     // Outside app (Wayland: the browser, later Android) in the app window:
     // its latest picture, drawn by the compositor thread
     in-out property <bool> wl-app: false;
@@ -583,6 +585,11 @@ export global Cam {
     callback flash-mode();
     callback set-mode(int);
     callback open-last();
+    // pinch on the picture: the factor since the fingers went down
+    callback pinch(float, bool);
+    // "60 fps", "" when there is nothing to choose
+    in property <string> fps: "";
+    callback fps-next();
     callback close-review();
 }
 

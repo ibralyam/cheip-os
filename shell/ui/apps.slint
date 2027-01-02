@@ -824,8 +824,17 @@ export component CameraApp inherits Rectangle {
             width: parent.width; height: parent.height;
             source: Cam.frame; image-fit: cover;
         }
-        if Cam.live && !Cam.recording: TouchArea {
-            clicked => { Cam.focus(); }
+        if Cam.live: ScaleRotateGestureHandler {
+            started => { Cam.pinch(1, true); }
+            updated => { Cam.pinch(self.scale, false); }
+            TouchArea {
+                clicked => { if (!Cam.recording) { Cam.focus(); } }
+            }
+        }
+        if Cam.mode == 1 && Cam.fps != "" && !Cam.recording: Rectangle {
+            x: parent.width - self.width - 12px; y: 12px; width: 72px; height: 30px; border-radius: 15px; background: #00000080;
+            Text { text: Cam.fps; color: #fff; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+            TouchArea { clicked => { Cam.fps-next(); } }
         }
         // rule of thirds
         if Cam.grid: Rectangle {

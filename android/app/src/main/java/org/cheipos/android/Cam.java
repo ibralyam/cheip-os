@@ -14,6 +14,10 @@ import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
+import java.util.TreeSet;
+import android.util.Range;
+import android.os.Build;
+import android.hardware.camera2.params.StreamConfigurationMap;
 import java.util.Set;
 import java.util.Map;
 import java.util.LinkedHashSet;
@@ -62,7 +66,12 @@ final class Cam {
 
     void preview(String id) { handler.post(() -> open(id, false, null)); }
 
-    void record(String id) { handler.post(() -> open(id, true, null)); }
+    void record(String id, int rate) {
+        handler.post(() -> {
+            fps = rate;
+            open(id, true, null);
+        });
+    }
 
     /** A full-size photo; the camera closes after it. */
     void photo(String id, boolean flash) { handler.post(() -> open(id, false, flash)); }
@@ -84,6 +93,7 @@ final class Cam {
         }
         for (int i = 2; i < 64; i++) ids.add(String.valueOf(i));
         Map<String, String> back = new LinkedHashMap<>();
+        Map<String, String> rates = new LinkedHashMap<>();
         String front = null;
         double main = 0;
         for (String id : ids) {
@@ -100,6 +110,7 @@ final class Cam {
                 double view = 2 * Math.atan(sensor.getWidth() / (2 * focal[0]));
                 Integer turn = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 int mp = Math.round(pixels.getWidth() * (float) pixels.getHeight() / 1_000_000);
+                rates.put(id, rates(c));
                 String line = "c " + id + " " + (facing == CameraCharacteristics.LENS_FACING_FRONT ? 1 : 0)
                         + " " + (turn == null ? 90 : turn) + " ";
                 if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
@@ -125,7 +136,65 @@ final class Cam {
         }
         List<String> out = new ArrayList<>(back.values());
         if (front != null) out.add(front);
+        for (String l : new ArrayList<>(out)) {
+            String id = l.split(" ")[1];
+            out.add("f " + id + rates.get(id));
+        }
         return out;
+    }
+
+    /** " 30 60 120": what this camera can record. */
+    private static String rates(CameraCharacteristics c) {
+        Set<Integer> all = new TreeSet<>();
+        all.add(30);
+        Range<Integer>[] plain = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+        if (plain != null) for (Range<Integer> r : plain) if (r.getUpper() >= 60) all.add(60);
+        StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+        if (map != null) {
+            for (Size s : map.getHighSpeedVideoSizes()) {
+                if (s.getWidth() != 1280 || s.getHeight() != 720) continue;
+                for (Range<Integer> r : map.getHighSpeedVideoFpsRangesFor(s)) all.add(r.getUpper());
+            }
+        }
+        StringBuilder out = new StringBuilder();
+        for (int f : all) out.append(' ').append(f);
+        return out.toString();
+    }
+
+    private int fps = 30;
+    private String lensId;
+    private float zoom = 1;
+    private CameraCharacteristics lens;
+    private CaptureRequest.Builder request;
+    private boolean fast;
+
+    void zoom(float z) {
+        handler.post(() -> {
+            zoom = z;
+            if (request == null || session == null) return;
+            try {
+                applyZoom(request);
+                if (!fast) session.setRepeatingRequest(request.build(), null, handler);
+            } catch (CameraAccessException | IllegalStateException e) {
+                Log.w(TAG, "zoom", e);
+            }
+        });
+    }
+
+    private void applyZoom(CaptureRequest.Builder b) {
+        Rect all = lens.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+        Float most = lens.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+        float z = Math.max(1, Math.min(zoom, most == null ? 1 : most));
+        if (Build.VERSION.SDK_INT >= 30) {
+            Range<Float> range = lens.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+            if (range != null) {
+                b.set(CaptureRequest.CONTROL_ZOOM_RATIO, Math.max(1, Math.min(zoom, range.getUpper())));
+                return;
+            }
+        }
+        if (all == null) return;
+        int w = (int) (all.width() / z / 2), h = (int) (all.height() / z / 2);
+        b.set(CaptureRequest.SCALER_CROP_REGION, new Rect(all.centerX() - w, all.centerY() - h, all.centerX() + w, all.centerY() + h));
     }
 
     /** flash != null: take one photo instead of showing a preview */
@@ -136,7 +205,13 @@ final class Cam {
             CameraManager m = context.getSystemService(CameraManager.class);
             CameraCharacteristics c = m.getCameraCharacteristics(id);
             List<Surface> surfaces = new ArrayList<>();
-            if (flash == null) {
+            if (lens == null || !id.equals(lensId)) zoom = 1;
+            lens = c;
+            lensId = id;
+            fast = record && fps > 60;
+            if (record && fast) {
+                // the preview waits while a high speed video records
+            } else if (flash == null) {
                 preview = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 2);
                 preview.setOnImageAvailableListener(this::frame, handler);
                 surfaces.add(preview.getSurface());
@@ -169,8 +244,8 @@ final class Cam {
                 recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
                 recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
                 recorder.setVideoSize(1280, 720);
-                recorder.setVideoFrameRate(30);
-                recorder.setVideoEncodingBitRate(8_000_000);
+                recorder.setVideoFrameRate(fps);
+                recorder.setVideoEncodingBitRate(fps > 30 ? 16_000_000 : 8_000_000);
                 recorder.setAudioSamplingRate(48000);
                 recorder.setAudioEncodingBitRate(128_000);
                 Integer turn = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
@@ -204,7 +279,7 @@ final class Cam {
     @SuppressWarnings("deprecation")
     private void start(List<Surface> surfaces, boolean record, Boolean flash) {
         try {
-            device.createCaptureSession(surfaces, new CameraCaptureSession.StateCallback() {
+            CameraCaptureSession.StateCallback ready = new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession s) {
                     if (s.getDevice() != device) return;
                     session = s;
@@ -213,6 +288,9 @@ final class Cam {
                                 ? CameraDevice.TEMPLATE_STILL_CAPTURE
                                 : record ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_PREVIEW);
                         for (Surface x : surfaces) b.addTarget(x);
+                        request = b;
+                        applyZoom(b);
+                        if (record) b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<>(fps, fps));
                         b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
                         if (flash != null) {
                             if (flash) b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_ALWAYS_FLASH);
@@ -225,7 +303,12 @@ final class Cam {
                                 }
                             }, 600);
                         } else {
-                            s.setRepeatingRequest(b.build(), null, handler);
+                            if (fast) {
+                                CameraConstrainedHighSpeedCaptureSession h = (CameraConstrainedHighSpeedCaptureSession) s;
+                                h.setRepeatingBurst(h.createHighSpeedRequestList(b.build()), null, handler);
+                            } else {
+                                s.setRepeatingRequest(b.build(), null, handler);
+                            }
                             if (record) recorder.start();
                         }
                     } catch (CameraAccessException | IllegalStateException e) {
@@ -237,8 +320,10 @@ final class Cam {
                     Log.w(TAG, "camera: this mix of outputs is refused");
                     if (flash != null) photo.accept("");
                 }
-            }, handler);
-        } catch (CameraAccessException | IllegalStateException e) {
+            };
+            if (fast) device.createConstrainedHighSpeedCaptureSession(surfaces, ready, handler);
+            else device.createCaptureSession(surfaces, ready, handler);
+        } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
             Log.w(TAG, "camera", e);
         }
     }
@@ -286,6 +371,7 @@ final class Cam {
         if (preview != null) preview.close();
         if (still != null) still.close();
         session = null;
+        request = null;
         device = null;
         recorder = null;
         preview = null;

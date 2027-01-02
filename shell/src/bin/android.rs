@@ -69,8 +69,14 @@ impl Platform for Bridge {
         let mut bytes = Vec::with_capacity(w * h * 4 + 17);
         let mut turned = 0;
         let mut at_home = None;
+        let mut alive = std::time::Instant::now();
         loop {
             slint::platform::update_timers_and_animations();
+            // the app frees Android's gestures if this stops
+            if alive.elapsed().as_secs() >= 2 {
+                alive = std::time::Instant::now();
+                cheip_shell::host::send("alive 1");
+            }
             // on cheipOS's home screen Android's gestures work; elsewhere cheipOS's
             if let Some(ui) = controller::ui_handle() {
                 let shell = ui.global::<cheip_shell::Shell>();
@@ -224,6 +230,26 @@ impl Bridge {
                     cheip_shell::ctl_camera::host_cameras(&ui);
                 }
             }
+            ["f", id, rates @ ..] => {
+                cheip_shell::host::set_fps(id, rates.iter().filter_map(|r| r.parse().ok()).collect());
+                if let Some(ui) = controller::ui_handle() {
+                    cheip_shell::ctl_camera::host_cameras(&ui);
+                }
+            }
+            ["b", v] => {
+                if let (Ok(v), Some(ui)) = (v.parse::<f32>(), controller::ui_handle()) {
+                    cheip_shell::host::seen_brightness(v);
+                    ui.global::<cheip_shell::Sys>().set_brightness(v);
+                }
+            }
+            // Android's screen went off
+            ["lock"] => {
+                if let Some(ui) = controller::ui_handle() {
+                    let shell = ui.global::<cheip_shell::Shell>();
+                    shell.set_controls_open(false);
+                    shell.set_screen(cheip_shell::ScreenId::Lock);
+                }
+            }
             ["o", deg] => {
                 if let (Ok(deg), Some(ui)) = (deg.parse(), controller::ui_handle()) {
                     cheip_shell::ctl_rotate::host_orientation(&ui, deg);
@@ -283,6 +309,11 @@ fn main() -> Result<(), slint::PlatformError> {
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
             let Ok(line) = line else { break };
+            // preview frames skip the queue, so that touches never wait behind them
+            if let Some(frame) = line.strip_prefix("j ") {
+                cheip_shell::host::set_preview(frame);
+                continue;
+            }
             if tx.send(Msg::Line(line)).is_err() {
                 return;
             }

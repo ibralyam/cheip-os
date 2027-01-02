@@ -21,6 +21,8 @@ pub struct Meta {
 
 #[derive(Default)]
 pub struct FilesState {
+    /// The viewer was opened by the camera: Back goes there
+    pub from_camera: bool,
     pub all: Vec<Entry>,
     pub list: Vec<Entry>,
     pub view: String,
@@ -553,6 +555,7 @@ pub fn open_captures(ui: &AppWindow, st: &mut State) {
     all.sort_by_key(|e| std::cmp::Reverse(e.modified));
     st.fx.viewer_list = all;
     st.fx.viewer_idx = 0;
+    st.fx.from_camera = true;
     show_capture(ui, st);
 }
 
@@ -713,6 +716,14 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         }
     }));
     f.on_close_viewer(with!(ui, st, |ui, s| {
+        if std::mem::take(&mut s.fx.from_camera) {
+            slint::Timer::single_shot(std::time::Duration::ZERO, || {
+                if let Some(ui) = crate::controller::ui_handle() {
+                    let sz = ui.window().size().to_logical(ui.window().scale_factor());
+                    ui.global::<crate::Shell>().invoke_open_app("camera".into(), sz.width / 2.0, sz.height / 2.0, 56.0);
+                }
+            });
+        }
         leave_video(&ui, &mut s);
         let f = ui.global::<Files>();
         f.set_viewer("".into());

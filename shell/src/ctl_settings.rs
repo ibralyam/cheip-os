@@ -390,6 +390,18 @@ fn danger(k: &str, t: &str, sub: &str) -> SRow {
 fn off(t: &str, reason: &str) -> SRow {
     row(9, "", t, reason, "".into(), false, 0.0)
 }
+/// Settings > About on an Android phone: whose port this is and what it adds
+fn android_rows() -> Vec<SRow> {
+    if !crate::host::on() {
+        return vec![];
+    }
+    vec![
+        h("cheipOS for Android"),
+        val("", "Port by", "ibralyam"),
+        note("cheipOS runs inside an Android app with root. Added: the phone's cameras, sensors, sound, microphone, radios, SIM and location; Android apps inside cheipOS; gestures and rotation that follow the phone."),
+    ]
+}
+
 /// Settings > About, at the bottom: everyone helping on GitHub (ports,
 /// apps, translations, testing). Names are not translated
 fn credit_rows() -> Vec<SRow> {
@@ -979,7 +991,11 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 val("", "System", arch),
                 val("", "Kernel", &sysg.get_kernel()),
                 val("act:build", "Build number", &format!("cheip-{}-mainline", crate::controller::VERSION)),
-            ].into_iter().chain(credit_rows()).collect())
+            ]
+            .into_iter()
+            .chain(android_rows())
+            .chain(credit_rows())
+            .collect())
         }
         _ => (page.to_string(), vec![]),
     }
