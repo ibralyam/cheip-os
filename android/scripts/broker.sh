@@ -344,6 +344,10 @@ handle() {
 }
 
 log "broker starting"
+# the container of versions before the rename: a second, stray "cheipOS apps"
+for p in org.cheipos.android.apps org.cheipos.android; do
+	pm path $p >/dev/null 2>&1 && log "removing old $p: $(pm uninstall $p 2>&1)"
+done
 if engine; then sync_apps; else log "engine not installed: no Android apps"; fi
 # what the phone says about sound, Wi-Fi and Bluetooth, for a bug report
 diag() {
